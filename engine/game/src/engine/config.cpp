@@ -117,6 +117,7 @@ ipStatus Config::load(const std::string &path) {
 	if (ini.try_clamp("match", "color", choice, 0, 8) == ipStatus::ok) player_color = (int)choice;
 	if (ini.try_clamp("match", "last_sector", choice, 0, 8) == ipStatus::ok) last_sector = unsigned(choice);
 	if (ini.try_clamp("match", "brightness", choice, 0, 2) == ipStatus::ok) brightness = int(choice);
+	if (ini.try_clamp("match", "hud_text", choice, 0, 4) == ipStatus::ok) hud_text = int(choice);
 	// v1.0.80 used team_0..7 and encoded Random/Custom as 2/3, not 4/5.
 	const bool old_teams = ini.try_clamp("match", "team_0", choice, 1, 8) == ipStatus::ok &&
 		ini.try_clamp("match", "team0", choice, 1, 8) != ipStatus::ok;
@@ -179,6 +180,7 @@ void Config::save(const std::string &path) {
 	ini.add_cache("match", "time_years", double(time_years));
 	ini.add_cache("match", "last_sector", double(last_sector));
 	ini.add_cache("match", "brightness", double(brightness));
+	ini.add_cache("match", "hud_text", double(hud_text));
 	ini.add_cache("match", "color", (double)player_color);
 	for (int i = 0; i < 8; ++i) {
 		char key[8];

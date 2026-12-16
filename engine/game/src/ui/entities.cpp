@@ -396,7 +396,12 @@ void UICache::load_entities() {
 			entities.emplace_back(ent.ref, tc.ref, x0, y0, tc.bnds.w, tc.bnds.h, tc.s0, tc.t0, tc.s1, tc.t1, tpos.y, ent.xflip);
 		} else {
 			// figure out orientation and animation
+#ifdef BB_IOS
+			const ImVec2 drawn = smooth_pos(ent);
+			float x = drawn.x, y = drawn.y;
+#else
 			float x = ent.x, y = ent.y;
+#endif
 			int ix = (int)x, iy = (int)y;
 			uint8_t h = e->gv.t.h_at(ix, iy);
 			ImVec2 tpos(e->tilepos(x + 1, y, left, top, h));

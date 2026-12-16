@@ -175,6 +175,10 @@ void UICache::select_at(float mx, float my, bool select_area) {
 					}
 					IdPoolRef near_target = nearest_tap_target(mx, my, tap_tol);
 					if (near_target != invalid_ref && e->client && e->client->is_running()) {
+						if (const Entity *nt = e->gv.try_get(near_target)) {
+							const bool foe = nt->playerid != player_index() && nt->playerid != Player::gaia;
+							add_marker(nt->x, nt->y, foe ? MarkerKind::attack : MarkerKind::work, near_target);
+						}
 						for (IdPoolRef r : selected) {
 							Entity *ent = e->gv.try_get(r);
 							if (ent && ent->playerid == player_index() && ent->is_alive() && !ent->is_garrisoned() && !is_building(ent->type))
@@ -183,6 +187,9 @@ void UICache::select_at(float mx, float my, bool select_area) {
 						return;
 					}
 				}
+				// With a training building selected, an empty-ground tap plants its flag
+				// rather than grabbing whichever unit stands nearby.
+				if (!own_units_selected && try_set_rally(mx, my, nullptr)) return;
 				for (const auto &v : entities) {
 					float dx = mx - (v.x + v.w*.5f), dy = my - (v.y + v.h*.5f);
 					float d = dx*dx + dy*dy;
@@ -223,6 +230,8 @@ void UICache::select_at(float mx, float my, bool select_area) {
 				command_at(mx, my);
 				return;
 			}
+			// A selected barracks, town center...: the tap plants its rally flag.
+			if (!own_units_selected && try_set_rally(mx, my, he)) return;
 		}
 #endif
 		collect(this->selected, mx, my);
@@ -375,6 +384,17 @@ bool UICache::bb_action(int action) {
 	if (action == bb::more_recruits) { ++train_page; return true; }
 	if (action == bb::more_techs) { ++tech_page; return true; }
 	portrait_start = 0;
+	if (action == bb::deselect) {
+		// Two-finger tap: drop the selection but keep the camera and panels' state.
+		if (selected.empty() && place_type < 0) return false;
+		selected.clear();
+		place_type = build_menu = -1;
+		if (mobile_panel != bb::overview && mobile_panel != bb::cheat_menu) mobile_panel = 0;
+		train_page = tech_page = 0;
+		feedback.clear();
+		bb::arm_selection(false);
+		return true;
+	}
 	if (action == bb::clear) {
 		selected.clear();
 		place_type = build_menu = -1;
@@ -899,6 +919,13 @@ void UICache::command_at(float mx, float my) {
 		if (t != invalid_ref) {
 			const Entity *tgt = e->gv.try_get(t);
 			bool played = false;
+#ifdef BB_IOS
+			if (tgt) {
+				const bool foe = tgt->playerid != player_index() && tgt->playerid != Player::gaia;
+				add_marker(tgt->x, tgt->y, foe ? MarkerKind::attack :
+				           (is_resource(tgt->type) || tgt->playerid == Player::gaia) ? MarkerKind::work : MarkerKind::move, t);
+			}
+#endif
 			for (IdPoolRef r : selected) {
 				Entity *ent = e->gv.try_get(r);
 				if (ent && ent->playerid == player_index() && ent->is_alive() && !ent->is_garrisoned() && !is_building(ent->type)) {
@@ -928,7 +955,12 @@ void UICache::command_at(float mx, float my) {
 			moved = true;
 		}
 	}
-	if (moved) e->sfx.play_sfx(SfxId::villager_random);
+	if (moved) {
+		e->sfx.play_sfx(SfxId::villager_random);
+#ifdef BB_IOS
+		add_marker(float(x), float(y), MarkerKind::move);
+#endif
+	}
 }
 
 }

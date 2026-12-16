@@ -5,6 +5,7 @@
 #include "bb_ios.h"
 #include "bb_save_files.hpp"
 #include "bb_diagnostics.hpp"
+#include <SDL2/SDL_misc.h>
 #include <optional>
 #include <algorithm>
 #include <cstdint>
@@ -69,6 +70,18 @@ struct OfflineSaveMenu {
 		}
 	}
 };
+
+// PC-style textured window: the dark stone dialog background behind the widgets.
+static void stone_window(float u) {
+	ImDrawList *dl = ImGui::GetWindowDrawList();
+	const ImVec2 a = ImGui::GetWindowPos();
+	const ImVec2 b(a.x + ImGui::GetWindowSize().x, a.y + ImGui::GetWindowSize().y);
+	dl->PushClipRect(a, b, false);
+	ui::tiled_panel(dl, io::DrsId::img_dialog_stone, a, b, .62f * u, IM_COL32(10, 9, 8, 130));
+	dl->AddRect(a, b, IM_COL32(184, 150, 96, 190), 0, 0, 1.6f * u);
+	dl->AddRect(ImVec2(a.x + 4*u, a.y + 4*u), ImVec2(b.x - 4*u, b.y - 4*u), IM_COL32(92, 74, 48, 160), 0, 0, u);
+	dl->PopClipRect();
+}
 
 struct SettingsPanel {
 	float u;
@@ -333,6 +346,7 @@ void Engine::show_mobile_home() {
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18 * u, 14 * u));
 		ImGui::PushFont(font);
 		if (ImGui::Begin("##mobile-mp-panel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+			stone_window(u);
 			static char name_buf[40]{};
 			if (!name_buf[0]) {
 				std::string init_name = username.empty() ? "Player" : username;
@@ -744,6 +758,7 @@ void Engine::show_mobile_home() {
 	ImGui::SetNextWindowSize(ImVec2(std::min(760 * u, W - 40), 0));
 	ImGui::PushFont(fnt.copper.fnt);
 	if (ImGui::BeginPopupModal(tr("Chọn ô lưu trận##home"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+		stone_window(u);
 		using Result = bb::SaveResult;
 		const SettingsPanel list{u, font};
 		const float width = ImGui::GetContentRegionAvail().x;
@@ -861,6 +876,7 @@ void Engine::show_mobile_home() {
 	// Distinct modal IDs keep the skirmish flow and the app preferences independent.
 	const bool setup = ImGui::IsPopupOpen(new_game_popup);
 	if (ImGui::BeginPopupModal(setup ? new_game_popup : settings_popup, nullptr, modal_flags)) {
+		stone_window(u);
 		auto save = [&]() { cfg.game_dir = game_dir; cfg.autostart = assets_good; cfg.save(cfg.path.empty() ? "config.ini" : cfg.path); };
 		auto *state = ImGui::GetStateStorage();
 		auto tab_id = ImGui::GetID("current-page");
@@ -1156,6 +1172,9 @@ void Engine::show_mobile_home() {
 				const char *levels[] = {tr("Dịu"), tr("Chuẩn"), tr("Sáng")};
 				int light = panel.choices("brightness", tr("Ánh sáng"), levels, 3, cfg.brightness);
 				if (light != cfg.brightness) { cfg.brightness = light; save(); }
+				const char *text_sizes[] = {"85%", "100%", "115%", "130%", "145%"};
+				int text_size = panel.choices("hud-text", tr("Cỡ chữ HUD trong trận"), text_sizes, 5, cfg.hud_text);
+				if (text_size != cfg.hud_text) { cfg.hud_text = text_size; save(); }
 				ImGui::Spacing();
 				ImGui::Separator();
 				ImGui::Spacing();
@@ -1230,6 +1249,7 @@ void Engine::show_mobile_home() {
 				ImGui::Spacing();
 				panel.paragraph("Đế Chế Rebuild 1", amber, 31);
 				panel.paragraph("© iOSVN", ivory, 21);
+				panel.paragraph(tr("Bản sửa đổi: zaiplanet"), mint, 17);
 				ImGui::Spacing();
 				ImGui::Separator();
 				ImGui::Spacing();
@@ -1237,7 +1257,13 @@ void Engine::show_mobile_home() {
 				panel.paragraph(tr("Chơi đơn với tối đa 7 đối thủ AI hoặc tạo phòng để chơi cùng bạn bè."));
 				ImGui::Spacing();
 				panel.paragraph(tr("Dự án độc lập, không được Microsoft tài trợ hay xác nhận."));
+				// Both repositories, tappable: the original project and this personal port.
+				panel.paragraph(tr("Mã nguồn gốc:"), muted, 16);
 				panel.paragraph("github.com/iOSVNNews/DeChe-iOS", mint);
+				if (ImGui::IsItemClicked()) SDL_OpenURL("https://github.com/iOSVNNews/DeChe-iOS");
+				panel.paragraph(tr("Bản port cá nhân:"), muted, 16);
+				panel.paragraph("github.com/zaiplanet/DeChe-iOS", mint);
+				if (ImGui::IsItemClicked()) SDL_OpenURL("https://github.com/zaiplanet/DeChe-iOS");
 				ImGui::Separator();
 				const auto log_id = ImGui::GetID("export-result");
 				if (ImGui::IsWindowAppearing()) state->SetInt(log_id, 0);
@@ -1252,6 +1278,7 @@ void Engine::show_mobile_home() {
 			} else {
 				panel.paragraph(tr("Bản iOS"), amber, 21);
 				panel.paragraph("© 2026 iOSVN  ·  GPL-3.0-or-later", ivory);
+				panel.paragraph("Modified by zaiplanet  ·  GPL-3.0-or-later", ivory);
 				panel.paragraph(tr("Engine gốc"), amber, 21);
 				panel.paragraph("Folkert van Verseveld  ·  aoe (8894335d)  ·  Apache-2.0", ivory);
 				panel.paragraph(tr("Thư viện & phông chữ"), amber, 21);

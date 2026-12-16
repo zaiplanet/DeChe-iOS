@@ -1,5 +1,49 @@
 # Đế Chế 1
 
+## Cập nhật bản port (zaiplanet)
+
+Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe-iOS), tập trung vào điều khiển cảm ứng kiểu game chiến thuật trên điện thoại và giao diện gọn hơn.
+
+### Điều khiển cảm ứng
+- **Chạm một lần:** chọn một đơn vị, hoặc ra lệnh cho nhóm đang chọn (đi tới, khai thác, tấn công).
+- **Chạm đúp vào lính hoặc dân:** chọn mọi đơn vị cùng loại đang hiện trên màn hình.
+- **Kéo từ lính đang chọn:** đặt ngón lên lính đã chọn rồi kéo tới đích. Một mũi tên nét đứt chỉ hướng, vòng đích đổi màu theo lệnh: xanh là đi, vàng là khai thác, đỏ là tấn công. Nhấc tay để ra lệnh; nhấc trên thanh HUD để huỷ.
+- **Hai ngón giữ yên khoảng 0,2 giây:** hiện khung chọn, hai ngón là hai góc đối diện.
+- **Chạm nhanh bằng hai ngón:** bỏ chọn tất cả.
+- **Hai ngón di chuyển:** kéo bản đồ; chụm hoặc mở hai ngón để thu phóng.
+
+### Phản hồi khi ra lệnh
+- Ra lệnh đi thì chỗ được chạm hiện vòng đích thu nhỏ dần cùng hoạt ảnh "move to" của bản PC.
+- Ra lệnh khai thác hoặc tấn công thì đối tượng nhấp nháy vòng vàng hoặc đỏ.
+
+### Cờ tập kết
+- Chọn nhà chính, nhà lính, trường bắn, chuồng ngựa, đền, học viện, xưởng công thành hoặc bến, rồi chạm một chỗ trống trên bản đồ để cắm cờ.
+- Lính mới huấn luyện từ nhà đó tự chạy tới chỗ cờ.
+- Nếu cắm cờ lên cây, quặng hay bụi quả khi đang chọn nhà chính, dân mới ra sẽ đi khai thác luôn.
+- Khi chọn nhà, cờ hiện trên bản đồ (màu theo người chơi, có hoạt ảnh bay) kèm đường nét đứt nối từ nhà tới cờ.
+
+### Giao diện trong trận
+- Thanh tài nguyên trên cùng mỏng hơn, chỉ chiếm khoảng 7% chiều cao màn hình. Gỗ, thực phẩm, vàng và đá dùng đúng icon trên thanh menu của bản PC thay cho chữ.
+- Khi không chọn gì, thanh dưới biến mất. Chỉ còn minimap nhỏ ở góc trái và 5 nút tắt ở góc phải (Dân rảnh, Khoanh dân, Chọn quân, Nhà chính, Nhà lính), nên bản đồ chiếm gần hết màn hình.
+- Khi chọn đơn vị hoặc nhà, thanh lệnh mới hiện ra, thấp hơn trước.
+- Nền thanh HUD, bản đồ tổng quan và các bảng menu dùng hoạ tiết gạch đá lấy từ hộp thoại của bản PC, thay cho nền một màu.
+
+### Cài đặt
+- Thêm **Cài đặt → Hình & âm thanh → Cỡ chữ HUD trong trận**, gồm 5 mức từ 85% đến 145%. Lựa chọn được lưu lại.
+
+### Mượt hơn
+- Lính được vẽ ở vị trí nội suy giữa hai nhịp mô phỏng. Mô phỏng chạy 30 lần mỗi giây, còn màn hình làm mới 60–120 lần, nên lính không còn giật từng bước khi di chuyển.
+
+### Cài đặt và định danh
+- Game luôn chạy ngang, kể cả màn hình khởi động.
+- Bundle ID đổi thành `com.zaiplanet.deche`. iOS coi đây là một app riêng: cài song song được với bản iOSVN, nhưng không dùng chung dữ liệu lưu. Nếu muốn mang trận cũ sang, hãy xuất file `.deche` từ bản cũ rồi nhập vào bản này.
+
+### Kiểm thử
+- Kịch bản smoke của repo giờ chạy được trong iOS Simulator. Các cú chạm trong kịch bản tìm nút theo chức năng thay vì toạ độ cố định.
+- Thêm kịch bản kiểm tra cử chỉ, đặt biến môi trường `DECHE_GESTURE_SMOKE=1`: chạm, chạm đúp, chạm hai ngón, khung hai ngón, marker đích, kéo-ra-lệnh và cờ tập kết (dân mới tự đi tới cờ).
+
+---
+
 Đế Chế Rebuild 1 là bản Đế Chế cho iPhone và iPad, có điều khiển cảm ứng và chơi với tối đa 7 đối thủ máy. Bạn cũng có thể rủ bạn bè tạo phòng LAN. Đây là dự án của người hâm mộ, không phải bản phát hành chính thức của Microsoft.
 
 **[Tải Đế Chế Rebuild 1](https://github.com/iOSVNNews/DeChe-iOS/releases/latest/download/DeChe-Rebuild-1.ipa)** · [Xem các bản phát hành](https://github.com/iOSVNNews/DeChe-iOS/releases) · [Báo lỗi](https://github.com/iOSVNNews/DeChe-iOS/issues)

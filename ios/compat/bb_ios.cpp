@@ -251,17 +251,27 @@ void frame(SDL_Window *win) {
 // Menus:  tap = click, drag = drag (sliders, lists), hold = right click.
 // In a game (like a mobile RTS):
 //   tap                  select a unit, or give the selected units an order
+//   double tap a unit    select every own unit of that type on screen
 //   drag one finger      scroll the map
+//   drag a selected unit order it to where the finger lifts
 //   hold, then drag      box-select several units
-//   two fingers          scroll; pinch to zoom
+//   two fingers, hold    box between the two fingertips; lift to select
+//   two-finger tap       clear the selection
+//   two fingers, move    scroll; pinch to zoom
 // Drags that start on the game's bars or on a window still act as a mouse drag.
 namespace {
 
 constexpr Uint32 kSynth = 0x5BB;     // 'which' of the mouse events we create
 constexpr float kMove = 14.0f;       // logical px before a press becomes a drag
 constexpr Uint32 kHoldMs = 380;      // hold this long for box select / right click
+constexpr Uint32 kDoubleMs = 330;    // second tap within this time is a double tap
+constexpr float kDoubleDist = 34.0f; // ...and within this distance (logical px at 600 tall)
+constexpr Uint32 kTwoHoldMs = 200;   // two still fingertips this long start a box
 
-enum class Mode { none, pending, drag, pan1, box, pan, held, button, building, minimap };
+// two: two fingers just landed (box, pan or tap?); box2: box between the fingertips;
+// two_done: gesture finished, wait until every finger is up.
+// order: a drag that began on a selected unit; releasing it on the map commands it.
+enum class Mode { none, pending, drag, pan1, box, pan, held, button, building, minimap, two, box2, two_done, order };
 
 struct Finger { float x, y; };      // normalized 0..1
 struct Rect { float x, y, w, h; bool has(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; } };
@@ -318,6 +328,14 @@ struct BuildDrag {
 	bool visible = false, dropped = false;
 };
 BuildDrag g_build;
+unsigned g_match_serial = 0;
+std::vector<Rect> g_order_src;       // selected units, refreshed every frame
+bool g_order_armed = false, g_order_pending = false;
+float g_order_x = 0, g_order_y = 0;
+bool order_hit(float x, float y) {
+	for (const Rect &r : g_order_src) if (r.has(x, y)) return true;
+	return false;
+}
 bool build_icon(int action) {
 	return action == house || action == barracks || action == granary || action == storage ||
 		(action >= market && action <= wonder) || action == gate;
@@ -331,8 +349,12 @@ void move_build(float x, float y) {
 Rect g_map{};
 float g_map_x = 0, g_map_y = 0;
 bool g_map_pending = false;
-bool g_tap_pending = false;
+bool g_tap_pending = false, g_tap_double = false;
 float g_tap_x = 0, g_tap_y = 0;
+Uint32 g_last_tap_t = 0;             // previous map tap, for double taps
+float g_last_tap_x = 0, g_last_tap_y = 0;
+Uint32 g_t2 = 0;                     // when the second finger landed
+float g_two_x[2] = {}, g_two_y[2] = {}; // where the two fingers landed (logical)
 void map_position(float x, float y) {
 	g_map_x = std::clamp((x - g_map.x) / g_map.w, 0.f, 1.f);
 	g_map_y = std::clamp((y - g_map.y) / g_map.h, 0.f, 1.f);
@@ -403,6 +425,35 @@ void add_pan(float dx, float dy) {
 	g_pan_x += dx; g_pan_y += dy;
 }
 
+// Logical positions of the first two fingers.
+void two_points(float xs[2], float ys[2]) {
+	auto it = g_fingers.begin();
+	for (int i = 0; i < 2; ++i, ++it) {
+		if (it == g_fingers.end()) { xs[i] = xs[0]; ys[i] = ys[0]; continue; }
+		xs[i] = it->second.x * g_lw;
+		ys[i] = it->second.y * g_lh;
+	}
+}
+
+void start_pan() {
+	g_mode = Mode::pan;
+	centroid(g_cx, g_cy);
+	g_zoom0 = g_zoom;
+}
+
+void commit_box(float x0, float y0, float x1, float y1) {
+	g_selection = SDL_Rect{(int)std::min(x0, x1), (int)std::min(y0, y1),
+		(int)std::abs(x1 - x0) + 1, (int)std::abs(y1 - y0) + 1};
+	g_workers_only = g_select_workers;
+	g_selection_pending = true;
+	g_box_feedback.anchor = ImVec2(x0, y0);
+	g_box_feedback.tip = ImVec2(x1, y1);
+	g_box_feedback.released = SDL_GetTicks();
+	g_box_feedback.release_alpha = box_opacity(g_box_feedback.released);
+	g_select_workers = false;
+	g_box_x = -1;
+}
+
 } // namespace
 
 bool event(SDL_Event &ev, SDL_Window *win) {
@@ -470,12 +521,21 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 		} else if (g_fingers.size() == 1) {
 			g_mode = Mode::pending; g_x0 = g_lx = x; g_y0 = g_ly = y; g_t0 = SDL_GetTicks();
 			g_on_ui = !in_game() || on_ui(x, y);
+			g_order_armed = !g_on_ui && order_hit(x, y);
 			if (!g_on_ui && g_select_workers) {
 				begin_box();
 				return true;
 			}
 			push_motion(win, x, y);
-		} else if (g_fingers.size() == 2 && g_mode != Mode::button) {
+		} else if (g_fingers.size() == 2 && g_mode == Mode::pending && !g_on_ui) {
+			// Box, pan/pinch or a two-finger tap: decided by movement and time.
+			g_mode = Mode::two;
+			g_t2 = SDL_GetTicks();
+			two_points(g_two_x, g_two_y);
+			centroid(g_cx, g_cy);
+			g_pinch_d0 = spread(win);
+			g_zoom0 = g_zoom;
+		} else if (g_fingers.size() == 2 && g_mode != Mode::button && g_mode != Mode::two_done) {
 			if (g_mode == Mode::building) { g_build = {}; g_pressed = -1; }
 			if (g_mode == Mode::drag) push_button(win, SDL_BUTTON_LEFT, false, g_lx, g_ly);
 			g_box_x = -1;
@@ -491,6 +551,21 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 		if (it == g_fingers.end()) return true;
 		float x = ev.tfinger.x * g_lw, y = ev.tfinger.y * g_lh;
 		it->second = Finger{ev.tfinger.x, ev.tfinger.y};
+		if (g_mode == Mode::two_done) return true;
+		if (g_mode == Mode::two || g_mode == Mode::box2) {
+			float xs[2], ys[2];
+			two_points(xs, ys);
+			if (g_mode == Mode::box2) {
+				g_box_x = xs[0]; g_box_y = ys[0];
+				g_lx = xs[1]; g_ly = ys[1];
+				return true;
+			}
+			const float lim = kMove * g_lh / 600;
+			if (std::hypot(xs[0] - g_two_x[0], ys[0] - g_two_y[0]) <= lim &&
+			    std::hypot(xs[1] - g_two_x[1], ys[1] - g_two_y[1]) <= lim)
+				return true;
+			start_pan();  // the fingers moved before the box began: scroll / pinch
+		}
 		if (g_mode == Mode::minimap) { map_position(x, y); return true; }
 		if (g_mode == Mode::button && build_icon(g_pressed) && g_fingers.size()==1 && y<g_hud_bottom.y) {
 			g_build = {};
@@ -508,10 +583,11 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 				push_button(win, SDL_BUTTON_LEFT, true, g_x0, g_y0);
 				g_mode = Mode::drag;
 			} else {
-				g_mode = Mode::pan1;  // scroll the map with one finger
+				// From a selected unit: aim an order. Elsewhere: scroll the map.
+				g_mode = g_order_armed ? Mode::order : Mode::pan1;
 			}
 		}
-		if (g_mode == Mode::box) {
+		if (g_mode == Mode::box || g_mode == Mode::order) {
 			g_lx = x; g_ly = y;
 		} else if (g_mode == Mode::drag) {
 			push_motion(win, x, y);
@@ -535,7 +611,24 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 		auto it = g_fingers.find(ev.tfinger.fingerId);
 		float x = ev.tfinger.x * g_lw, y = ev.tfinger.y * g_lh;
 		if (it == g_fingers.end()) return true;
+		if (g_mode == Mode::box2) {
+			// Lifting either finger ends the box where both fingertips were.
+			commit_box(g_box_x, g_box_y, g_lx, g_ly);
+			g_fingers.erase(it);
+			g_mode = g_fingers.empty() ? Mode::none : Mode::two_done;
+			return true;
+		}
 		g_fingers.erase(it);
+		if (g_mode == Mode::two) {
+			// Two fingertips that neither moved nor waited: clear the selection.
+			g_actions.push_back(deselect);
+			g_mode = g_fingers.empty() ? Mode::none : Mode::two_done;
+			return true;
+		}
+		if (g_mode == Mode::two_done) {
+			if (g_fingers.empty()) g_mode = Mode::none;
+			return true;
+		}
 		if (g_mode == Mode::building) {
 			move_build(x,y);
 			g_build.dropped = g_build.visible && g_fingers.empty();
@@ -550,23 +643,29 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 		} else if (g_mode == Mode::pending) {
 			if (g_on_ui) click(win, SDL_BUTTON_LEFT, g_x0, g_y0);
 			else {
+				const Uint32 now = SDL_GetTicks();
+				g_tap_double = g_last_tap_t && now - g_last_tap_t <= kDoubleMs &&
+					std::hypot(g_x0 - g_last_tap_x, g_y0 - g_last_tap_y) <= kDoubleDist * g_lh / 600;
+				// A third quick tap starts a new pair instead of chaining doubles.
+				g_last_tap_t = g_tap_double ? 0 : now;
+				g_last_tap_x = g_x0;
+				g_last_tap_y = g_y0;
 				g_tap_x = g_x0;
 				g_tap_y = g_y0;
 				g_tap_pending = true;
 			}
 			g_mode = Mode::none;
 		} else if (g_mode == Mode::box) {
-			g_selection = SDL_Rect{(int)std::min(x, g_box_x), (int)std::min(y, g_box_y),
-				(int)std::abs(x - g_box_x) + 1, (int)std::abs(y - g_box_y) + 1};
-			g_workers_only = g_select_workers;
-			g_selection_pending = true;
-			g_box_feedback.anchor = ImVec2(g_box_x, g_box_y);
-			g_box_feedback.tip = ImVec2(x, y);
-			g_box_feedback.released = SDL_GetTicks();
-			g_box_feedback.release_alpha = box_opacity(g_box_feedback.released);
-			g_select_workers = false;
+			commit_box(g_box_x, g_box_y, x, y);
 			g_mode = Mode::none;
-			g_box_x = -1;
+		} else if (g_mode == Mode::order) {
+			// Released over the HUD: cancel.
+			if (g_fingers.empty() && !on_ui(x, y)) {
+				g_order_pending = true;
+				g_order_x = x;
+				g_order_y = y;
+			}
+			g_mode = g_fingers.empty() ? Mode::none : Mode::two_done;
 		} else if (g_mode == Mode::drag) {
 			push_motion(win, x, y);
 			push_button(win, SDL_BUTTON_LEFT, false, x, y);
@@ -594,6 +693,16 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 }
 
 void tick(SDL_Window *win) {
+	if (g_mode == Mode::two && g_fingers.size() == 2 && SDL_GetTicks() - g_t2 >= kTwoHoldMs) {
+		// Two fingertips held still: draw a box between them until one lifts.
+		float xs[2], ys[2];
+		two_points(xs, ys);
+		g_box_x = xs[0]; g_box_y = ys[0];
+		g_lx = xs[1]; g_ly = ys[1];
+		g_box_feedback.began = SDL_GetTicks();
+		g_box_feedback.release_alpha = 0;
+		g_mode = Mode::box2;
+	}
 	if (g_mode == Mode::pending && g_fingers.size() == 1 && SDL_GetTicks() - g_t0 >= kHoldMs) {
 		if (!g_on_ui) {
 			// Long press on the map: start a selection box from here.
@@ -610,8 +719,11 @@ void reset_game_controls() {
 	g_match_active = false;
 	g_game_start = 0;
 	g_map = g_hud_top = g_hud_bottom = Rect{};
-	g_tap_pending = g_map_pending = false;
+	g_tap_pending = g_map_pending = g_tap_double = false;
+	g_last_tap_t = 0;
 	g_build = {};
+	g_order_src.clear();
+	g_order_armed = g_order_pending = false;
 	g_zoom = 1.0f;
 	g_fingers.clear();
 	g_actions.clear();
@@ -630,6 +742,7 @@ void game_frame() {
 	if (!in_game()) {
 		// A new game: centre the camera on our town center.
 		g_game_start = now;
+		++g_match_serial;
 		g_zoom = .82f;
 		g_actions.clear();
 		g_actions.push_back(center_camera);
@@ -658,7 +771,56 @@ float touch_logical_scale() { return std::max(g_sy, 1.f); }
 
 void begin_controls() {
 	g_buttons.clear();
+	g_ui_rects.clear();
 	g_map = Rect{};
+}
+
+void ui_rect(float x, float y, float w, float h) {
+	if (w > 0 && h > 0) g_ui_rects.push_back(Rect{x, y, w, h});
+}
+
+unsigned match_serial() { return g_match_serial; }
+
+void clear_order_sources() { g_order_src.clear(); }
+
+void order_source(float x, float y, float w, float h) {
+	if (w > 0 && h > 0) g_order_src.push_back(Rect{x, y, w, h});
+}
+
+bool take_order(float &x, float &y) {
+	if (!g_order_pending) return false;
+	g_order_pending = false;
+	x = g_order_x;
+	y = g_order_y;
+	return true;
+}
+
+bool order_drag(float &x0, float &y0, float &x1, float &y1) {
+	if (g_mode != Mode::order) return false;
+	x0 = g_x0; y0 = g_y0; x1 = g_lx; y1 = g_ly;
+	return true;
+}
+
+bool target_center_range(int lo, int hi, float &x, float &y) {
+	if (g_lw <= 0 || g_lh <= 0) return false;
+	for (const Button &b : g_buttons) {
+		if (b.action < lo || b.action >= hi) continue;
+		x = (b.r.x + b.r.w * .5f) / g_lw;
+		y = (b.r.y + b.r.h * .5f) / g_lh;
+		return true;
+	}
+	return false;
+}
+
+bool target_center(int action, float &x, float &y) {
+	return target_center_range(action, action + 1, x, y);
+}
+
+bool map_point(float fx, float fy, float &x, float &y) {
+	if (g_lw <= 0 || g_lh <= 0 || g_map.w <= 0) return false;
+	x = (g_map.x + g_map.w * fx) / g_lw;
+	y = (g_map.y + g_map.h * fy) / g_lh;
+	return true;
 }
 
 bool touch_target(int action, float x, float y, float w, float h) {
@@ -693,9 +855,11 @@ int take_build_drop(float &x, float &y) {
 	return g_build.action;
 }
 
-bool take_tap(float &x, float &y) {
+bool take_tap(float &x, float &y, bool *double_tap) {
 	if (!g_tap_pending) return false;
 	g_tap_pending = false;
+	if (double_tap) *double_tap = g_tap_double;
+	g_tap_double = false;
 	x = g_tap_x;
 	y = g_tap_y;
 	return true;
@@ -711,7 +875,7 @@ bool take_selection(SDL_Rect &area, bool &workers_only) {
 }
 
 void overlay() {
-	const bool dragging = g_mode == Mode::box && g_box_x >= 0;
+	const bool dragging = (g_mode == Mode::box || g_mode == Mode::box2) && g_box_x >= 0;
 	if (!dragging && !g_box_feedback.release_alpha) return;
 
 	const Uint32 now = SDL_GetTicks();

@@ -13,13 +13,24 @@ namespace aoe { namespace ui {
 void UICache::show_mobile_hud() {
 	ImGuiIO &io = ImGui::GetIO();
 	const float W = io.DisplaySize.x, H = io.DisplaySize.y, u = H / 600.0f;
-	const float top_h = 58 * u, dock_h = 152 * u, dock_y = H - dock_h;
+	// Mobile-RTS layout: a slim resource strip on top; with nothing of ours selected
+	// and no panel open, the bottom is only a floating minimap and a few shortcut
+	// buttons, so the map takes the rest of the screen. A selection brings up a
+	// compact command dock.
+	const auto sel0 = first_selected_entity();
+	const bool collapsed = mobile_panel == 0 && (!sel0 || sel0->playerid != player_index() || e->cv.gameover);
+	const float top_h = 40 * u;
+	const float dock_h = collapsed ? 0 : 124 * u, dock_y = H - dock_h;
+	// Dock metrics: info line, command keys (two rows) and tall cards.
+	const float info_h = 22 * u, key_h = 44 * u, key_pitch = 50 * u, card_h = 94 * u;
+	const float name_y = 51 * u, sub_y = 72 * u, key2_y = dock_y + info_h + key_pitch;
 	gmb_top = SDL_Rect{0, 0, (int)W, (int)top_h};
 	gmb_bottom = SDL_Rect{0, (int)dock_y, (int)W, (int)dock_h};
 	bb::begin_controls();
 	bb::hud_rects(0, 0, W, top_h, 0, dock_y, W, dock_h);
 	if (e->cv.playerindex >= e->gv.players.size()) return;
 	PlayerView &p = e->gv.players[e->cv.playerindex];
+	Assets &as = *e->assets.get();
 	ImDrawList *dl = ImGui::GetBackgroundDrawList();
 	ImFont *font = fnt.copper.fnt ? fnt.copper.fnt : ImGui::GetFont();
 	// Same warm neutrals, teal selection and amber accents as Settings.
@@ -38,12 +49,18 @@ void UICache::show_mobile_hud() {
 		dl->AddRectFilled(a, b, fill, radius);
 		dl->AddRect(a, b, edge, radius, 0, 1.f*u);
 	};
+	// Settings > HUD text size: scales every label of the in-game HUD.
+	static constexpr float text_scales[] = {.85f, 1.f, 1.15f, 1.3f, 1.45f};
+	const float tscale = text_scales[std::clamp(e->cfg.hud_text, 0, 4)];
 	auto label = [&](float x, float y, const char *s, float size, ImU32 color) {
-		dl->AddText(font, size * u, ImVec2(x, y), color, s);
+		dl->AddText(font, size * u * tscale, ImVec2(x, y), color, s);
 	};
+	// Textured like the PC interface: its dark stone dialog background.
+	const float tex_scale = .62f * u;
+	constexpr ImU32 stone_shade = IM_COL32(8, 8, 8, 120);
 	// The chrome is visual only; HUD bounds and every touch target stay unchanged.
-	dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, top_h), canvas);
-	dl->AddLine(ImVec2(0, top_h), ImVec2(W, top_h), edge, u);
+	tiled_panel(dl, io::DrsId::img_dialog_stone, ImVec2(0, 0), ImVec2(W, top_h), tex_scale, stone_shade);
+	dl->AddLine(ImVec2(0, top_h), ImVec2(W, top_h), IM_COL32(150, 124, 82, 210), 1.5f*u);
 	const char *names[] = {tr("GỖ"), tr("THỰC"), tr("VÀNG"), tr("ĐÁ"), tr("DÂN")};
 	const int values[] = {p.res.wood, p.res.food, p.res.gold, p.res.stone};
 	auto *host = dynamic_cast<Server *>(e->server.get());
@@ -66,24 +83,47 @@ void UICache::show_mobile_hud() {
 		const float w = chip_w - 4*u;
 		const bool at_limit = i == 4 && room && pop >= 2u*room;
 		const ImU32 accent = at_limit ? warn : chip_accents[i];
-		const auto a = ImVec2(x, 5*u), b = ImVec2(x+w, 53*u);
-		dl->AddRectFilled(a, b, i == 5 ? IM_COL32(43, 40, 48, 255) : panel, 9*u);
-		dl->AddRectFilled(ImVec2(x+5*u, 13*u), ImVec2(x+8*u, 45*u), accent, 1.5f*u);
+		const auto a = ImVec2(x, 4*u), b = ImVec2(x+w, 36*u);
+		dl->AddRectFilled(a, b, IM_COL32(14, 12, 10, 175), 7*u);
+		dl->AddRect(a, b, IM_COL32(150, 124, 82, 150), 7*u, 0, u);
+		// The PC menubar's own resource icons (wood, food, gold, stone), 67 px apart.
+		bool icon = false;
+		float text_x = x + 12*u;
+		if (i < 4 && as.has_animation(io::DrsId::gif_menubar0)) {
+			const ImageSet &bars = as.anim_at(io::DrsId::gif_menubar0);
+			const gfx::ImageRef &bar = as.at(bars.imgs[0]);
+			if (bar.bnds.w >= 240 && bar.bnds.h >= 20) {
+				const float sx0 = 9.f + 67.f * i, sy0 = 1.f, sw = 23.f, sh = 19.f;
+				const float fw = float(bar.bnds.w), fh = float(bar.bnds.h);
+				const ImVec2 uv0(bar.s0 + (bar.s1 - bar.s0) * sx0 / fw, bar.t0 + (bar.t1 - bar.t0) * sy0 / fh);
+				const ImVec2 uv1(bar.s0 + (bar.s1 - bar.s0) * (sx0 + sw) / fw, bar.t0 + (bar.t1 - bar.t0) * (sy0 + sh) / fh);
+				const float ih = 24*u, iw = ih * sw / sh;
+				dl->AddImage(e->image_texture(bar.ref), ImVec2(x + 5*u, 8*u), ImVec2(x + 5*u + iw, 8*u + ih), uv0, uv1);
+				text_x = x + 9*u + iw;
+				icon = true;
+			}
+		}
+		if (!icon) dl->AddRectFilled(ImVec2(x+5*u, 9*u), ImVec2(x+8*u, 31*u), accent, 1.5f*u);
 		auto fit = [&](float y, const char *text, float size, ImU32 color) {
-			const float measured = font->CalcTextSizeA(size*u, 1e6f, 0, text).x;
-			const float cap = std::max(4*u, w - 15*u);
+			const float measured = font->CalcTextSizeA(size*u*tscale, 1e6f, 0, text).x;
+			const float cap = std::max(4*u, x + w - 4*u - text_x);
 			if (measured > cap) size *= cap / measured;
-			label(x+12*u, y, text, size, color);
+			label(text_x, y, text, size, color);
 		};
-		fit(10*u, i == 5 ? tr("ĐỜI") : names[i], 12, muted);
 		char value[48];
 		if (i < 4) snprintf(value, sizeof value, "%d", values[i]);
 		else if (i == 4) snprintf(value, sizeof value, "%u%s/%u", pop / 2u, pop % 2u ? ".5" : "", room);
 		else snprintf(value, sizeof value, "%u", dev.age);
-		fit(25*u, value, 21, at_limit ? warn : ivory);
+		if (icon) {
+			const float fs = 19 * tscale;
+			fit(20*u - fs*u*.5f, value, 19, ivory);
+		} else {
+			fit(5*u, i == 5 ? tr("ĐỜI") : names[i], 10, muted);
+			fit(16*u, value, 17, at_limit ? warn : ivory);
+		}
 	}
 	auto centered = [&](float x, float y, float w, float h, std::string s, float size, ImU32 color) {
-		float fs = size * u;
+		float fs = size * u * tscale;
 		ImVec2 ts = font->CalcTextSizeA(fs, 1e6f, 0, s.c_str());
 		if (ts.x > w - 8*u) {
 			fs *= (w - 8*u) / ts.x;
@@ -107,7 +147,7 @@ void UICache::show_mobile_hud() {
 	if (mobile_panel == bb::cheat_menu) {
 		// The entire modal is a touch surface; game buttons and the map receive no taps.
 		bb::hud_rects(0,0,W,H,0,0,0,0);
-		dl->AddRectFilled({0,0}, {W,H}, canvas);
+		tiled_panel(dl, io::DrsId::img_dialog_stone, ImVec2(0,0), ImVec2(W,H), tex_scale, IM_COL32(8, 8, 8, 150));
 		const float x = inset, y = 12*u, width = W-2*inset;
 		const float touch = std::max(58*u, 44*bb::touch_logical_scale());
 		const float gap = 9*u, status_h = 28*u;
@@ -166,23 +206,31 @@ void UICache::show_mobile_hud() {
 	}
 	bool paused = e->client && !e->client->is_running();
 	const bool expanded = mobile_panel == bb::overview;
-	button(bb::build_menu, W-inset-490*u, 4*u, 88*u, 50*u, tr("Xây nhà"), mobile_panel == bb::build_menu);
-	if (cheats_enabled) button(bb::cheat_menu, W-inset-396*u, 4*u, 74*u, 50*u, "Cheat", mobile_panel == bb::cheat_menu);
-	button(bb::overview, W-inset-316*u, 4*u, 96*u, 50*u, expanded ? tr("Đóng") : tr("Bản đồ"), expanded);
-	if (!e->cv.gameover) button(bb::pause, W-inset-212*u, 4*u, 113*u, 50*u, paused ? tr("Tiếp tục") : tr("Tạm dừng"), paused);
-	button(bb::leave_menu, W-inset-91*u, 4*u, 91*u, 50*u, "Menu", mobile_panel == bb::leave_menu);
-	dl->AddRectFilled(ImVec2(0,dock_y), ImVec2(W,H), canvas);
-	dl->AddLine(ImVec2(0,dock_y), ImVec2(W,dock_y), edge, u);
-	// An inset tray gives the command cards and selection context a common home.
-	surface(ImVec2(inset+136*u, dock_y+4*u), ImVec2(W-inset+5*u, H-6*u), 13*u, panel);
+	button(bb::build_menu, W-inset-490*u, 3*u, 88*u, 34*u, tr("Xây nhà"), mobile_panel == bb::build_menu);
+	if (cheats_enabled) button(bb::cheat_menu, W-inset-396*u, 3*u, 74*u, 34*u, "Cheat", mobile_panel == bb::cheat_menu);
+	button(bb::overview, W-inset-316*u, 3*u, 96*u, 34*u, expanded ? tr("Đóng") : tr("Bản đồ"), expanded);
+	if (!e->cv.gameover) button(bb::pause, W-inset-212*u, 3*u, 113*u, 34*u, paused ? tr("Tiếp tục") : tr("Tạm dừng"), paused);
+	button(bb::leave_menu, W-inset-91*u, 3*u, 91*u, 34*u, "Menu", mobile_panel == bb::leave_menu);
+	const float mini = collapsed ? 112*u : dock_h-14*u;  // minimap side outside the overview
+	if (!collapsed) {
+		tiled_panel(dl, io::DrsId::img_dialog_stone, ImVec2(0,dock_y), ImVec2(W,H), tex_scale, stone_shade);
+		dl->AddLine(ImVec2(0,dock_y), ImVec2(W,dock_y), IM_COL32(150, 124, 82, 210), 1.5f*u);
+		// An inset tray gives the command cards and selection context a common home.
+		dl->AddRectFilled(ImVec2(inset+mini+6*u, dock_y+4*u), ImVec2(W-inset+5*u, H-6*u), IM_COL32(12, 11, 10, 165), 13*u);
+		dl->AddRect(ImVec2(inset+mini+6*u, dock_y+4*u), ImVec2(W-inset+5*u, H-6*u), IM_COL32(150, 124, 82, 140), 13*u, 0, u);
+	}
 
 	// The minimap uses map axes, independent of camera zoom and elevation.
-	const float side = expanded ? std::min(502*u, W-2*inset-242*u) : 130*u;
-	const float my = expanded ? top_h+18*u : dock_y+8*u;
+	// Collapsed, it floats over the map's bottom-left corner.
+	const float side = expanded ? std::min(502*u, W-2*inset-242*u) : mini;
+	const float my = expanded ? top_h+18*u : collapsed ? H-mini-10*u : dock_y+7*u;
 	const float mx = expanded ? (W-side-std::min(370*u,W-side-2*inset))/2 : inset;
+	if (collapsed) bb::ui_rect(mx-4*u, my-4*u, side+8*u, side+8*u);
+	// Toasts sit just above whatever occupies the bottom edge.
+	const float bottom_edge = collapsed ? my-12*u : dock_y;
 	if (expanded) {
 		bb::hud_rects(0,0,W,H,0,0,0,0);
-		dl->AddRectFilled(ImVec2(0,top_h), ImVec2(W,H), panel);
+		tiled_panel(dl, io::DrsId::img_dialog_stone, ImVec2(0,top_h), ImVec2(W,H), tex_scale, IM_COL32(8, 8, 8, 150));
 	}
 	Terrain &map = e->gv.t;
 	if (map.w > 1 && map.h > 1) {
@@ -279,7 +327,7 @@ void UICache::show_mobile_hud() {
 	const float start = inset + side + 12*u, width = W - inset - start;
 	const float cell = (width+7*u)/5;
 	auto key = [&](int col, int row, int action, const char *title, bool active=false) {
-		button(action, start + cell*col, dock_y + (30+58*row)*u, cell-7*u, 52*u, title, active);
+		button(action, start + cell*col, dock_y + info_h + key_pitch*row, cell-7*u, key_h, title, active);
 	};
 	std::string info = tr("Giữ rồi kéo để chọn nhóm");
 	auto ent = first_selected_entity();
@@ -344,28 +392,40 @@ void UICache::show_mobile_hud() {
 			IM_COL32(21, 22, 23, 190), 5*u);
 		image(img,px,py,scale);
 	};
-	const float row = dock_y+30*u;
+	const float row = dock_y+info_h;
 	auto card = [&](int i,int action,ET type,std::string name,std::string sub,bool available=true) {
 		float x=start+i*cell, w=cell-7*u;
-		button(action,x,row,w,110*u,"",false);
-		portrait(type,x,row+6*u,w-2*u,56*u,player_index());
-		centered(x,row+63*u,w,23*u,name,18,ivory);
-		centered(x,row+86*u,w,21*u,sub,16,available ? muted : warn);
+		button(action,x,row,w,card_h,"",false);
+		portrait(type,x,row+4*u,w-2*u,card_h-46*u,player_index());
+		centered(x,row + name_y,w,20*u,name,16,ivory);
+		centered(x,row + sub_y,w,19*u,sub,14,available ? muted : warn);
 	};
 	auto shortcut = [&]() {
-		card(0,bb::idle,ET::villager,tr("Dân rảnh"),tr("Chọn dân"));
-		button(bb::box_workers,start+cell,row,cell-7*u,110*u,"",bb::selection_armed());
-		float cx=start+1.5f*cell-3*u;
-		dl->AddRect(ImVec2(cx-29*u,row+12*u),ImVec2(cx+29*u,row+55*u),IM_COL32(145,232,165,255),0,0,2*u);
-		portrait(ET::villager,cx-16*u,row+18*u,32*u,32*u,player_index());
-		centered(start+cell,row+63*u,cell-7*u,23*u,tr("Khoanh dân"),18,ivory);
-		centered(start+cell,row+86*u,cell-7*u,21*u,tr("Kéo để chọn"),16,gold);
-		card(2,bb::army,ET::melee1,tr("Chọn quân"),tr("Tất cả"));
-		if (host && host->can_found_nomad_center(player_index()))
-			card(3,bb::home,ET::villager,tr("Du mục"),tr("Chọn dân"));
-		else
-			card(3,bb::home,ET::town_center,tr("Nhà chính"),tr("Chọn nhà"));
-		card(4,bb::find_barracks,ET::barracks,tr("Nhà lính"),tr("Chọn nhà"));
+		// Collapsed HUD: one row of compact shortcut buttons in the bottom-right corner.
+		struct Shortcut { int action; ET type; const char *name; };
+		const bool nomad = host && host->can_found_nomad_center(player_index());
+		const Shortcut items[] = {
+			{bb::idle, ET::villager, tr("Dân rảnh")},
+			{bb::box_workers, ET::villager, tr("Khoanh dân")},
+			{bb::army, ET::melee1, tr("Chọn quân")},
+			{bb::home, nomad ? ET::villager : ET::town_center, nomad ? tr("Du mục") : tr("Nhà chính")},
+			{bb::find_barracks, ET::barracks, tr("Nhà lính")},
+		};
+		const int n = int(sizeof items / sizeof items[0]);
+		const float gap = 6*u, bh = 62*u;
+		const float bw = std::min(84*u, (W - mx - side - 2*inset - (n-1)*gap) / n);
+		const float y = H - bh - 10*u;
+		for (int i = 0; i < n; ++i) {
+			const float x = W - inset - (n-i)*bw - (n-1-i)*gap;
+			const bool armed = items[i].action == bb::box_workers && bb::selection_armed();
+			button(items[i].action, x, y, bw, bh, "", armed);
+			if (items[i].action == bb::box_workers) {
+				const float cx = x + bw*.5f;
+				dl->AddRect(ImVec2(cx-17*u,y+6*u), ImVec2(cx+17*u,y+36*u), IM_COL32(145,232,165,255), 0, 0, 2*u);
+				portrait(ET::villager, cx-11*u, y+10*u, 22*u, 22*u, player_index());
+			} else portrait(items[i].type, x+4*u, y+4*u, bw-8*u, 34*u, player_index());
+			centered(x, y+40*u, bw, 20*u, items[i].name, 14, armed ? mint : ivory);
+		}
 	};
 	bool own = ent && ent->playerid == player_index();
 	bool worker = false;
@@ -433,27 +493,27 @@ void UICache::show_mobile_hud() {
 					dl->PopClipRect();
 				}
 			}
-			const float x = start + cell*i, y = dock_y + 30*u, w = cell - 7*u;
+			const float x = start + cell*i, y = dock_y + info_h, w = cell - 7*u;
 			bool active = place_type == (int)choice.type;
-			button(choice.action, x, y, w, 110*u, "", active);
-			float factor = std::min(58*u/icon.bnds.h, (w-8*u)/icon.bnds.w);
+			button(choice.action, x, y, w, card_h, "", active);
+			float factor = std::min((card_h-46*u)/icon.bnds.h, (w-8*u)/icon.bnds.w);
 			image(icon, x+(w-icon.bnds.w*factor)/2, y+5*u, factor);
-			centered(x,y+64*u,w,22*u,tr(choice.name),18,ivory);
-			centered(x,y+86*u,w,20*u,need.empty() ? price_label(cost) : need,16,
+			centered(x,y+name_y,w,20*u,tr(choice.name),16,ivory);
+			centered(x,y+sub_y,w,19*u,need.empty() ? price_label(cost) : need,14,
 				need.empty() && p.res.can_afford(cost) ? gold : IM_COL32(255,138,105,255));
 		}
 		key(4,0,bb::more_buildings,build_page+1==build_pages ? tr("Trang đầu") : tr("Nhà khác"),true);
 		break;
 	}
 	case bb::repair:
-		centered(start,row,width,52*u,tr("Chạm nhà hoặc thuyền bị hỏng của bạn"),20,ivory);
-		centered(start,row+58*u,4*cell,52*u,tr("Sửa sẽ tốn tài nguyên"),18,gold);
+		centered(start,row,width,key_h,tr("Chạm nhà hoặc thuyền bị hỏng của bạn"),20,ivory);
+		centered(start,row+key_pitch,4*cell,key_h,tr("Sửa sẽ tốn tài nguyên"),18,gold);
 		break;
 	case bb::gather_menu:
 		key(0,0,bb::hunt,tr("Săn thú")); key(1,0,bb::repair,tr("Sửa chữa"));
 		key(0,1,bb::wood,tr("Chặt gỗ")); key(1,1,bb::food,tr("Hái quả"));
 		key(2,1,bb::gold,tr("Đào vàng")); key(3,1,bb::stone,tr("Đào đá"));
-		centered(start+2*cell,row,width-2*cell,52*u,tr("Giao việc cho dân đã chọn"),20,ivory);
+		centered(start+2*cell,row,width-2*cell,key_h,tr("Giao việc cho dân đã chọn"),20,ivory);
 		break;
 	case bb::diplomacy_menu: {
 		info = tr("Ngoại giao, đồng minh & viện trợ tài nguyên");
@@ -483,7 +543,7 @@ void UICache::show_mobile_hud() {
 				return stance == CampaignStance::ally ? tr("Đồng minh") :
 				       stance == CampaignStance::neutral ? tr("Trung lập") : tr("Kẻ thù");
 			};
-			centered(start,dock_y+88*u,4*cell-7*u,52*u, directed
+			centered(start,key2_y,4*cell-7*u,key_h, directed
 				? tr("Chạm để đổi thái độ của bạn. Mỗi bên tự quyết định.")
 				: tr("Chạm Đồng minh để liên kết · +100 để gửi tài nguyên (phí 25%)"),16,gold);
 			unsigned my_team = e->gv.players[player_index()].init.team;
@@ -524,7 +584,7 @@ void UICache::show_mobile_hud() {
 	case bb::scores_menu: {
 		std::string brief = host ? host->mission_briefing() : e->gv.hud.mission_brief;
 		info = brief.empty() ? tr("Bảng xếp hạng kinh tế, quân sự, tôn giáo & công nghệ") : brief;
-		centered(start,dock_y+88*u,4*cell-7*u,52*u,brief.empty() ? tr("Điểm tổng hợp tất cả người chơi") : brief,17,gold);
+		centered(start,key2_y,4*cell-7*u,key_h,brief.empty() ? tr("Điểm tổng hợp tất cả người chơi") : brief,17,gold);
 		if (!e->gv.players.empty()) {
 			bb::hud_rects(0,0,W,H,0,0,0,0);
 			float px = inset, py = top_h + 10*u, pw = W - 2*inset, ph = dock_y - 10*u - py;
@@ -570,15 +630,15 @@ void UICache::show_mobile_hud() {
 		key(0,0,bb::diplomacy_menu,tr("Ngoại giao"));
 		key(1,0,bb::scores_menu,tr("Bảng điểm"));
 		key(2,0,bb::cycle_speed,sp);
-		button(bb::music_toggle,start+3*cell,row,cell-7*u,52*u,e->sfx.is_enabled_music() ? tr("Tắt nhạc") : tr("Bật nhạc"));
+		button(bb::music_toggle,start+3*cell,row,cell-7*u,key_h,e->sfx.is_enabled_music() ? tr("Tắt nhạc") : tr("Bật nhạc"));
 		key(4,0,bb::chat_menu,"Chat");
-		button(bb::quit,start,dock_y+88*u,2*cell-7*u,52*u,tr("Về menu chính"),true);
-		if (host) button(bb::save_game,start+2*cell,dock_y+88*u,2*cell-7*u,52*u,tr("Lưu trận"));
+		button(bb::quit,start,key2_y,2*cell-7*u,key_h,tr("Về menu chính"),true);
+		if (host) button(bb::save_game,start+2*cell,key2_y,2*cell-7*u,key_h,tr("Lưu trận"));
 		break;
 	}
 	case bb::chat_menu: {
 		info = tr("Trò chuyện & Tín hiệu giọng nói AoE (gửi cho đồng đội/cả phòng)");
-		centered(start,dock_y+88*u,4*cell-7*u,52*u,tr("Chọn câu nhanh hoặc gõ tin nhắn · Gõ 1..20 để phát giọng nói"),16,gold);
+		centered(start,key2_y,4*cell-7*u,key_h,tr("Chọn câu nhanh hoặc gõ tin nhắn · Gõ 1..20 để phát giọng nói"),16,gold);
 		bb::hud_rects(0,0,W,H,0,0,0,0);
 		float px = inset, py = top_h + 10*u, pw = W - 2*inset, ph = dock_y - 10*u - py;
 		dl->AddRectFilled(ImVec2(px,py), ImVec2(px+pw,py+ph), panel, 8*u);
@@ -624,7 +684,7 @@ void UICache::show_mobile_hud() {
 		if (!host) { mobile_panel = 0; break; }
 		const bool online = host->online();
 		info = tr("Chọn 1 trong 12 ô để lưu trận đấu");
-		centered(start,dock_y+88*u,4*cell-7*u,52*u,tr("Chạm vào Ô #1..#12 bên trên để lưu trạng thái trận"),16,gold);
+		centered(start,key2_y,4*cell-7*u,key_h,tr("Chạm vào Ô #1..#12 bên trên để lưu trạng thái trận"),16,gold);
 		bb::hud_rects(0,0,W,H,0,0,0,0);
 		float px = inset, py = top_h + 10*u, pw = W - 2*inset, ph = dock_y - 10*u - py;
 		dl->AddRectFilled(ImVec2(px,py), ImVec2(px+pw,py+ph), panel, 8*u);
@@ -840,12 +900,12 @@ void UICache::show_mobile_hud() {
 					const auto &rule = pc::techs[j];
 					float x = start + cell * col++, w = cell - 7 * u;
 					const auto remaining = dev.technology_remaining(t);
-					button(bb::research_tech + int(j), x, row, w, 110 * u, "", remaining != 0);
+					button(bb::research_tech + int(j), x, row, w, card_h, "", remaining != 0);
 					const auto &sheet = e->assets->anim_at(aoe::io::DrsId::gif_tech_icons);
 					const auto &pic = e->assets->at(sheet.try_at(display_color(player_index()), rule.icon));
-					float scale = std::min(54 * u / pic.bnds.h, (w - 8 * u) / pic.bnds.w);
+					float scale = std::min((card_h - 48 * u) / pic.bnds.h, (w - 8 * u) / pic.bnds.w);
 					image(pic, x + (w - pic.bnds.w * scale) * .5f, row + 6 * u, scale);
-					centered(x, row + 63 * u, w, 23 * u, tech_name(t), 18, ivory);
+					centered(x, row + name_y, w, 20 * u, tech_name(t), 16, ivory);
 					bool civ_ok = civ_allows_upgrade(civ, t);
 					std::string pre = missing_tech(t);
 					std::string sub = !civ_ok ? tr("Văn minh khóa") : dev.learned(t) ? tr("Đã nâng") :
@@ -853,7 +913,7 @@ void UICache::show_mobile_hud() {
 						dev.busy(ent->ref, ent->type) ? tr("Đang nghiên cứu") :
 						dev.age < rule.age ? tr("Cần đời ") + std::to_string(rule.age) :
 						!pre.empty() ? pre : price_label(dev.price(t));
-					centered(x, row + 86 * u, w, 21 * u, sub, 16,
+					centered(x, row + sub_y, w, 19 * u, sub, 14,
 						civ_ok && (dev.learned(t) || remaining ||
 						(!dev.busy(ent->ref, ent->type) && dev.can_learn(t) && p.res.can_afford(dev.price(t)))) ?
 						gold : IM_COL32(255, 138, 105, 255));
@@ -861,7 +921,7 @@ void UICache::show_mobile_hud() {
 			};
 			if (ent->is_constructing()) {
 				key(4,1,bb::idle,tr("Dân rảnh"));
-				centered(start,row,4*cell,110*u,tr("Đang xây dựng"),22,gold);
+				centered(start,row,4*cell,card_h,tr("Đang xây dựng"),22,gold);
 				break;
 			}
 			if (producer) {
@@ -884,17 +944,17 @@ void UICache::show_mobile_hud() {
 					}
 					auto q = host ? host->production(ent->ref) : e->gv.hud.production(ent->ref);
 					float x=start+2*cell,w=2*cell-8*u;
-					centered(x,row+4*u,w,26*u,tr("Hàng đợi   ")+std::to_string(q.queued)+"/5",18,gold);
-					float slot = std::min(w/5,50*u);
+					centered(x,row+2*u,w,20*u,tr("Hàng đợi   ")+std::to_string(q.queued)+"/5",18,gold);
+					float slot = std::min(w/5,46*u);
 					for (unsigned i=0;i<5;++i) {
 						float px=x+(w-slot*5)/2+slot*i;
-						dl->AddRect(ImVec2(px,row+34*u),ImVec2(px+slot-4*u,row+30*u+slot),gold,3*u);
-						if (i<q.queued) portrait(q.units.at(i),px+u,row+35*u,slot-6*u,slot-6*u,player_index());
+						dl->AddRect(ImVec2(px,row+24*u),ImVec2(px+slot-4*u,row+20*u+slot),gold,3*u);
+						if (i<q.queued) portrait(q.units.at(i),px+u,row+25*u,slot-6*u,slot-6*u,player_index());
 					}
 					if (q.queued) {
 						float progress=1.f-float(q.seconds)/entity_info.at((unsigned)q.units.front()).time;
-						dl->AddRectFilled(ImVec2(x,row+92*u),ImVec2(x+w,row+99*u),IM_COL32(96,77,55,255));
-						dl->AddRectFilled(ImVec2(x,row+92*u),ImVec2(x+w*progress,row+99*u),IM_COL32(138,198,97,255));
+						dl->AddRectFilled(ImVec2(x,row+card_h-8*u),ImVec2(x+w,row+card_h-2*u),IM_COL32(96,77,55,255));
+						dl->AddRectFilled(ImVec2(x,row+card_h-8*u),ImVec2(x+w*progress,row+card_h-2*u),IM_COL32(138,198,97,255));
 					}
 				} else {
 					size_t tbegin = size_t(page - unit_pages) * 4;
@@ -948,13 +1008,13 @@ void UICache::show_mobile_hud() {
 				else key(4,1,bb::idle,tr("Dân rảnh"));
 				size_t tbegin = size_t(tpage) * 4, tend = std::min(techs.size(), tbegin + 4);
 				render_techs(tbegin, tend);
-				if (ent->type==ET::granary) centered(start+2*cell,row,2*cell,110*u,tr("Nhận quả và lúa"),19,gold);
+				if (ent->type==ET::granary) centered(start+2*cell,row,2*cell,card_h,tr("Nhận quả và lúa"),19,gold);
 			} else if (!producer) {
 				key(4,1,bb::idle,tr("Dân rảnh"));
 				if (ent->type == ET::house || ent->type == ET::farm || ent->type == ET::wall || ent->type == ET::gate || ent->type == ET::tower || ent->type == ET::wonder)
 					key(3,1,bb::delete_ent,tr("Phá bỏ"));
-				portrait(ent->type,start+cell,row+10*u,cell-7*u,82*u,player_index());
-				centered(start+2*cell,row,2*cell,52*u,ent->type==ET::house ? tr("+4 chỗ ở") :
+				portrait(ent->type,start+cell,row+6*u,cell-7*u,card_h-12*u,player_index());
+				centered(start+2*cell,row,2*cell,key_h,ent->type==ET::house ? tr("+4 chỗ ở") :
 					ent->type==ET::farm ? tr("Chọn dân rồi chạm ruộng") :
 					ent->type==ET::gate ? tr("Quân đồng minh đi qua được") :
 					ent->type==ET::wonder ? tr("Giữ 200s để thắng!") :
@@ -968,9 +1028,9 @@ void UICache::show_mobile_hud() {
 		for (size_t j=0; j<5 && j+portrait_start<selected.size(); ++j) {
 			const Entity &unit = e->gv.get(selected[j+portrait_start]);
 			float x=start+j*slot, w=slot-5*u;
-			button(bb::portrait+int(j+portrait_start),x,row,w,52*u,"");
-			portrait(unit.type,x,row+2*u,w,40*u,unit.playerid,&unit);
-			dl->AddRectFilled(ImVec2(x+3*u,row+44*u),ImVec2(x+3*u+(w-6*u)*unit.stats.hp/std::max(1u,unit.stats.maxhp),row+49*u),IM_COL32(145,220,106,255));
+			button(bb::portrait+int(j+portrait_start),x,row,w,key_h,"");
+			portrait(unit.type,x,row+2*u,w,key_h-12*u,unit.playerid,&unit);
+			dl->AddRectFilled(ImVec2(x+3*u,row+key_h-8*u),ImVec2(x+3*u+(w-6*u)*unit.stats.hp/std::max(1u,unit.stats.maxhp),row+key_h-3*u),IM_COL32(145,220,106,255));
 		}
 		if (selected.size()>5) key(3,0,bb::more_units,tr("Nhóm sau"));
 		else key(3,0,bb::army,tr("Chọn quân"));
@@ -995,7 +1055,7 @@ void UICache::show_mobile_hud() {
 			key(2,1,bb::build_menu,tr("Xây nhà")); key(3,1,bb::gather_menu,tr("Khai thác"));
 		} else if (ent->type == ET::transport_boat) {
 			unsigned cc = host ? host->cargo_count(ent->ref) : e->gv.hud.cargo(ent->ref);
-			centered(start+2*cell,row+58*u,cell-7*u,52*u,tr("Chở ")+std::to_string(cc)+(ent->has(Upgrade::heavy_transport) ? "/10" : "/5"),17,ivory);
+			centered(start+2*cell,row+key_pitch,cell-7*u,key_h,tr("Chở ")+std::to_string(cc)+(ent->has(Upgrade::heavy_transport) ? "/10" : "/5"),17,ivory);
 			key(3,1,bb::delete_ent,tr("Xóa"));
 		} else {
 			UnitStance st = host ? host->entity_stance(ent->ref) : e->gv.hud.stance(ent->ref);
@@ -1006,7 +1066,7 @@ void UICache::show_mobile_hud() {
 		}
 		key(4,1,bb::home,tr("Nhà chính"));
 	}
-	centered(start,dock_y,width,29*u,info,15,muted);
+	if (!collapsed) centered(start,dock_y,width,info_h,info,13,muted);
 	std::string hint;
 	if (bb::selection_armed()) hint = tr("Kéo một vùng để chọn dân");
 	if (place_type >= 0) hint = tr("Chạm đất trống để đặt nhà");
@@ -1053,9 +1113,9 @@ void UICache::show_mobile_hud() {
 	}
 	if (!chat_toast.empty() && (Sint32)(chat_toast_until - SDL_GetTicks()) > 0 && mobile_panel != bb::chat_menu) {
 		float cw = std::min(W * 0.55f, font->CalcTextSizeA(17*u, 1e6f, 0, chat_toast.c_str()).x + 32*u);
-		dl->AddRectFilled(ImVec2(inset, dock_y - 40*u), ImVec2(inset + cw, dock_y - 8*u), panel, 6*u);
-		dl->AddRect(ImVec2(inset, dock_y - 40*u), ImVec2(inset + cw, dock_y - 8*u), edge, 6*u);
-		centered(inset, dock_y - 40*u, cw, 32*u, chat_toast, 17, ivory);
+		dl->AddRectFilled(ImVec2(inset, bottom_edge - 40*u), ImVec2(inset + cw, bottom_edge - 8*u), panel, 6*u);
+		dl->AddRect(ImVec2(inset, bottom_edge - 40*u), ImVec2(inset + cw, bottom_edge - 8*u), edge, 6*u);
+		centered(inset, bottom_edge - 40*u, cw, 32*u, chat_toast, 17, ivory);
 	}
 	if (e->cv.gameover) str_scream(status.draw ? tr("HÒA") : e->cv.victory ? tr("CHIẾN THẮNG") : tr("THẤT BẠI"));
 	else if (paused) str_scream(tr("TẠM DỪNG"));

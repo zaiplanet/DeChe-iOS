@@ -682,9 +682,18 @@ void UICache::game_mouse_process() {
 		SDL_Rect ignore;
 		bool workers;
 		bb::take_selection(ignore, workers);
+		float ox, oy;
+		bb::take_order(ox, oy);
 		return;
 	}
-	if (bb::take_tap(tap_x, tap_y)) {
+	{
+		float ox, oy;  // drag from a selected unit, released on the map
+		if (bb::take_order(ox, oy)) { command_at(ox, oy); return; }
+	}
+	bool double_tap = false;
+	if (bb::take_tap(tap_x, tap_y, &double_tap)) {
+		// The first tap of the pair already selected the unit; the second widens it.
+		if (double_tap && place_type < 0 && select_same_type(tap_x, tap_y)) return;
 		select_at(tap_x, tap_y, false);
 		return;
 	}
@@ -716,6 +725,54 @@ void UICache::game_mouse_process() {
 	mouse_left_process();
 	mouse_right_process();
 }
+
+#ifdef BB_IOS
+bool UICache::select_same_type(float mx, float my) {
+	auto own_unit = [&](const Entity *u) {
+		return u && u->is_alive() && !u->is_garrisoned() && u->playerid == player_index() &&
+			!is_building(u->type) && !is_resource(u->type) && u->type != EntityType::bird1 &&
+			u->type != EntityType::artifact;
+	};
+	const ImGuiIO &io = ImGui::GetIO();
+	const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+	std::vector<IdPoolRef> hit;
+	collect(hit, mx, my);
+	const Entity *pick = nullptr;
+	for (IdPoolRef r : hit)
+		if (own_unit(e->gv.try_get(r))) { pick = e->gv.try_get(r); break; }
+	if (!pick) {
+		// Same finger-sized tolerance as a single tap.
+		float best = 29.f * H / 600.f;
+		best *= best;
+		for (const auto &v : entities) {
+			const Entity *u = e->gv.try_get(v.ref);
+			if (!own_unit(u)) continue;
+			float dx = mx - (v.x + v.w * .5f), dy = my - (v.y + v.h * .5f);
+			if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; pick = u; }
+		}
+	}
+	if (!pick) return false;
+	const bool worker = is_worker(pick->type);
+	std::set<IdPoolRef> seen;
+	std::vector<IdPoolRef> group;
+	for (const auto &v : entities) {
+		const float cx = v.x + v.w * .5f, cy = v.y + v.h * .5f;
+		if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;  // only what is on screen
+		const Entity *u = e->gv.try_get(v.ref);
+		if (!own_unit(u) || !(worker ? is_worker(u->type) : u->type == pick->type)) continue;
+		if (seen.insert(v.ref).second) group.push_back(v.ref);
+	}
+	if (group.empty()) return false;
+	selected = std::move(group);
+	build_menu = place_type = -1;
+	mobile_panel = 0;
+	portrait_start = train_page = tech_page = 0;
+	bb::arm_selection(false);
+	std::string result = tr("Đã chọn ") + std::to_string(selected.size()) + (worker ? tr(" dân") : tr(" đơn vị cùng loại"));
+	notify(result.c_str(), true);
+	return true;
+}
+#endif
 
 void UICache::collect(std::vector<IdPoolRef> &dst, const SDL_Rect &area, bool filter) {
 	dst.clear();
@@ -865,6 +922,12 @@ void UICache::show_selections() {
 		float size = i.size;
 
 		float x = ent->x + 1, y = ent->y;
+#ifdef BB_IOS
+		if (!is_building(ent->type) && !is_resource(ent->type)) {
+			const ImVec2 drawn = smooth_pos(*ent);
+			x = drawn.x + 1; y = drawn.y;
+		}
+#endif
 		int ix = ent->x, iy = ent->y;
 		uint8_t h = e->gv.t.h_at(ix, iy);
 		auto center=e->tilepos(x,y,left,top,h);

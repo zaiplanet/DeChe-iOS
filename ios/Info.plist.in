@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Đế Chế Rebuild 1</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>© iOSVN</string>
+	<string>© iOSVN · bản sửa đổi zaiplanet</string>
 	<key>CFBundleExecutable</key>
 	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
@@ -48,6 +48,8 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIInterfaceOrientation</key>
+	<string>UIInterfaceOrientationLandscapeRight</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationLandscapeRight</string>
@@ -64,7 +66,7 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.iosvn.deche.save</string>
+			<string>com.zaiplanet.deche.save</string>
 			<key>UTTypeDescription</key>
 			<string>Đế Chế saved match</string>
 			<key>UTTypeConformsTo</key>

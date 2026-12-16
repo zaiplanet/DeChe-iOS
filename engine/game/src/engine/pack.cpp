@@ -7,6 +7,9 @@
 #endif
 
 #include <climits>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include <string>
 
 #define STB_RECT_PACK_IMPLEMENTATION
@@ -83,7 +86,9 @@ Tileset ImagePacker::collect(int w, int h) {
 #ifdef BB_IOS
 	{
 		long long total = 0, big = 0;
-		auto is_big = [](const stbrp_rect &r) { return r.w >= 600 || r.h >= 400; };
+		// Thin strips such as the 1024x20 PC menubar (resource icons) cost little area and
+		// become unreadable when shrunk, so only wide/tall images with real area qualify.
+		auto is_big = [](const stbrp_rect &r) { return (r.w >= 600 || r.h >= 400) && (long long)r.w * r.h >= 60000; };
 		for (auto &r : rects) { long long a = (long long)r.w * r.h; total += a; if (is_big(r)) big += a; }
 		const long long budget = (long long)(0.7 * (double)w * (double)h);
 		if (total > budget && big > 0) {
@@ -114,7 +119,13 @@ Tileset ImagePacker::collect(int w, int h) {
 			// A sheet can fail from rectangle fragmentation even if its total
 			// area fits. Retry below the same GPU size/memory ceiling.
 			const auto native_rects = rects;
+#if defined(__APPLE__) && TARGET_OS_SIMULATOR
+			// The simulator's GL caps textures at 4096, a quarter of a phone's sheet:
+			// shrink further so layout and touch can still be tested there.
+			for (double f : {0.94, 0.87, 0.79, 0.70, 0.60, 0.52, 0.45, 0.39, 0.33}) {
+#else
 			for (double f : {0.94, 0.87, 0.79, 0.70, 0.60}) {
+#endif
 				rects = native_rects;
 				for (auto &r : rects) {
 					r.w = r.w ? std::max(1, int(r.w * f)) : 0;

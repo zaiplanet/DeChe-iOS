@@ -63,7 +63,7 @@ void bb::choose_offline_save(PickCompletion finished) {
 		return;
 	}
 	UIViewController *root = info.info.uikit.window.rootViewController;
-	UTType *saveType = [UTType typeWithIdentifier:@"com.iosvn.deche.save"];
+	UTType *saveType = [UTType typeWithIdentifier:@"com.zaiplanet.deche.save"];
 	if (!root || root.presentedViewController || activePicker || !saveType) {
 		finished(ImportedSave(SaveResult::read_error));
 		return;

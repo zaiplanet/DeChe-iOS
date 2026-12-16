@@ -166,8 +166,18 @@ void UICache::show_world() {
 	}
 	show_terrain();
 	show_entities();
+#ifdef BB_IOS
+	apply_rally();
+	publish_order_sources();
+	smooth_prune();
+#endif
 	show_selections();
 	show_particles();
+#ifdef BB_IOS
+	show_rally();
+	show_markers();
+	show_order_drag();
+#endif
 }
 
 void UICache::show_particles() {
@@ -189,7 +199,11 @@ void UICache::show_particles() {
 		case ParticleType::explode1: gif = io::DrsId::gif_explode1; break;
 		case ParticleType::explode2: gif = io::DrsId::gif_explode2; break;
 		case ParticleType::moveto:
+#ifdef BB_IOS
+			continue; // drawn by show_markers() as soon as the order is given
+#else
 			break;
+#endif
 		default:
 			assert("bad type");
 			break;

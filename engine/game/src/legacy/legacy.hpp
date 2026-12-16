@@ -151,6 +151,9 @@ enum class DrsId {
 	pal_default = 50500,
 
 	img_dialog0 = 50210,
+	img_dialog_marble = 50212, // PC dialog backgrounds: marble, dark stone, wood
+	img_dialog_stone = 50214,
+	img_dialog_wood = 50216,
 
 	gif_menu_btn_small0 = 50717,
 	gif_menu_btn_medium0 = 50747,

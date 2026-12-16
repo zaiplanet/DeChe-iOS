@@ -184,7 +184,7 @@ void Assets::load_gfx(Engine &eng, UI_TaskInfo &info) {
 
 	Animation gif_tech_icons, gif_menu_btn_small0, gif_menu_btn_medium0, gif_menubar0, gif_building_icons, gif_task_icons, gif_unit_icons, gif_hpbar;
 	Animation gif_moveto, gif_explode1, gif_explode2;
-	Image img_dialog0, img_dialog_editor;
+	Image img_dialog0, img_dialog_editor, img_dialog_stone, img_dialog_wood;
 	auto pal = drs_ui.open_pal(DrsId::pal_default);
 	{
 		ZoneScopedN("Loading user interface");
@@ -194,6 +194,15 @@ void Assets::load_gfx(Engine &eng, UI_TaskInfo &info) {
 		gif_menubar0.load(drs_ui, pal.get(), DrsId::gif_menubar0);
 		auto slp = drs_ui.open_slp(DrsId::img_dialog0);
 		img_dialog0.load(pal.get(), slp, 0, 0, DrsId::img_dialog0);
+#ifdef BB_IOS
+		// Textured panels for the touch HUD and menus (PC dialog backgrounds).
+		try {
+			auto stone = drs_ui.open_slp(DrsId::img_dialog_stone);
+			img_dialog_stone.load(pal.get(), stone, 0, 0, DrsId::img_dialog_stone);
+			auto wood = drs_ui.open_slp(DrsId::img_dialog_wood);
+			img_dialog_wood.load(pal.get(), wood, 0, 0, DrsId::img_dialog_wood);
+		} catch (std::exception&) {}
+#endif
 		gif_cursors.load(drs_ui, pal.get(), DrsId::gif_cursors);
 #ifdef BB_IOS
 		try {
@@ -459,6 +468,10 @@ void Assets::load_gfx(Engine &eng, UI_TaskInfo &info) {
 		gif(gif_explode2);
 
 		drs_ids[DrsId::img_dialog0] = p.add_img(0, 0, img_dialog0.surface.get());
+#ifdef BB_IOS
+		if (img_dialog_stone.surface) drs_ids[DrsId::img_dialog_stone] = p.add_img(0, 0, img_dialog_stone.surface.get());
+		if (img_dialog_wood.surface) drs_ids[DrsId::img_dialog_wood] = p.add_img(0, 0, img_dialog_wood.surface.get());
+#endif
 		drs_ids[DrsId::bld_debris] = p.add_img(img_bld_debris.hotspot_x, img_bld_debris.hotspot_y, img_bld_debris.surface.get(), img_bld_debris.mask);
 #define img(id) drs_ids[DrsId::ent_ ##id] = p.add_img(img_ ##id .hotspot_x, img_ ##id .hotspot_y, img_ ##id .surface.get(), img_ ##id .mask)
 		img(berries);

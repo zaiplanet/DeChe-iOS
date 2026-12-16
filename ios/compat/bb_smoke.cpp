@@ -1,7 +1,11 @@
 #include "../../engine/game/src/localization.hpp"
 #include "bb_ios.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
-#if !defined(__APPLE__)
+// Linux CI desktop build, and the iOS Simulator for local layout/touch checks.
+#if !defined(__APPLE__) || TARGET_OS_SIMULATOR
 #include "bb_gl.h"
 #include <imgui_internal.h>
 #include "../../engine/game/src/engine.hpp"
@@ -170,7 +174,9 @@ public:
 		throw std::runtime_error("Touch placement never created a house");
 	}
 	static void checkMatch() {
+#if !TARGET_OS_SIMULATOR // local simulator builds ship without the CI-rendered music/
 		if (!Mix_PlayingMusic() || Mix_VolumeMusic(-1)<=0) throw std::runtime_error("Match soundtrack did not start");
+#endif
 		auto *server = dynamic_cast<Server *>(eng->server.get());
 		if (eng->cfg.pace != 1 || !server || server->match_speed() != 1.0)
 			throw std::runtime_error("Match must default to 1x");
@@ -232,6 +238,59 @@ public:
 				throw std::runtime_error("Selection included an invalid villager");
 		}
 	}
+	static bool hasMoveMarker() {
+		for (const auto &m : eng->ui.markers) if (m.kind == aoe::ui::UICache::MarkerKind::move) return true;
+		return false;
+	}
+	static bool rally(float &x, float &y) {
+		if (eng->ui.rally.empty()) return false;
+		x = eng->ui.rally.begin()->second.x;
+		y = eng->ui.rally.begin()->second.y;
+		return true;
+	}
+	// A buildable ground point that no sprite covers: a tap there hits nothing.
+	static ImVec2 emptyPoint() {
+		auto &ui = eng->ui;
+		auto size = ImGui::GetIO().DisplaySize;
+		for (auto &tile : ui.display_area) {
+			const float px = tile.bnds.x + tile.bnds.w * .5f, py = tile.bnds.y + tile.bnds.h * .5f;
+			const float x = px/size.x, y = py/size.y;
+			int tx, ty;
+			std::vector<IdPoolRef> hit;
+			ui.collect(hit, px, py);
+			if (x>.30f && x<.70f && y>.28f && y<.66f && hit.empty() && ui.tile_at(px,py,tx,ty) &&
+			    ui.valid_site(EntityType::house,tx,ty))
+				return ImVec2(x,y);
+		}
+		throw std::runtime_error("No empty ground");
+	}
+	static std::string selection_names() {
+		std::string out;
+		for (auto r : eng->ui.selected) if (const Entity *u = eng->gv.try_get(r)) out += std::to_string(int(u->type)) + " ";
+		return out;
+	}
+	// Distance of a unit from (x, y) in tiles; `moving` tells whether it walks.
+	static float distance(IdPoolRef ref, float x, float y, bool &moving) {
+		const Entity *u = eng->gv.try_get(ref);
+		moving = u && u->state == EntityState::moving;
+		return u ? std::hypot(u->x - x, u->y - y) : 1e9f;
+	}
+	static std::set<IdPoolRef> villagers() {
+		std::set<IdPoolRef> out;
+		for (const Entity &u : eng->gv.entities)
+			if (u.playerid == eng->cv.playerindex && is_worker(u.type) && u.is_alive()) out.insert(u.ref);
+		return out;
+	}
+	// Own units selected, and how many of them are villagers.
+	static void selection(unsigned &units, unsigned &workers) {
+		units = workers = 0;
+		for (auto ref : eng->ui.selected) {
+			const Entity *unit = eng->gv.try_get(ref);
+			if (!unit || unit->playerid != eng->cv.playerindex) continue;
+			++units;
+			if (is_worker(unit->type)) ++workers;
+		}
+	}
 	static void checkResearch() {
 		auto *host = dynamic_cast<Server *>(eng->server.get());
 		if (!host) throw std::runtime_error("Missing local host");
@@ -291,6 +350,7 @@ void render_smoke_input() {
 
 bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 	const bool fog_only = std::getenv("DECHE_FOG_SMOKE") != nullptr;
+	const bool gesture_only = std::getenv("DECHE_GESTURE_SMOKE") != nullptr;
 	const char *output = std::getenv("DECHE_RENDER_SMOKE");
 	if (!output) return false;
 	static Uint32 started = SDL_GetTicks();
@@ -298,7 +358,7 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 	static unsigned original=0, islands=0, sector=0;
 	static int home_frames = 0, game_frames = 0, stage = 0, release_after = 0;
 	if (!error.empty()) throw std::runtime_error(error);
-	if (SDL_GetTicks() - started > 85000) throw std::runtime_error("Rendered game startup timed out");
+	if (SDL_GetTicks() - started > (TARGET_OS_SIMULATOR ? 200000u : 85000u)) throw std::runtime_error("Rendered game startup timed out");
 	auto screenshot = [&](const char *name) {
 		int w, h;
 		SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &w, &h);
@@ -426,6 +486,20 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 			if (SDL_PushEvent(&ev) < 0) throw std::runtime_error("Touch injection failed");
 		};
 		auto tap = [&](float x, float y) { finger(SDL_FINGERDOWN,x,y); finger(SDL_FINGERUP,x,y); };
+		// Press HUD controls by action, not by screen position, so layout changes keep working.
+		auto center_of = [&](int lo, int hi) {
+			float x, y;
+			if (!target_center_range(lo, hi, x, y))
+				throw std::runtime_error("Missing touch target " + std::to_string(lo));
+			return ImVec2(x, y);
+		};
+		auto tap_action = [&](int action) { auto c = center_of(action, action + 1); tap(c.x, c.y); };
+		auto tap_range = [&](int lo, int hi) { auto c = center_of(lo, hi); tap(c.x, c.y); };
+		auto tap_map = [&](float fx, float fy) {
+			float x, y;
+			if (!map_point(fx, fy, x, y)) throw std::runtime_error("Missing minimap");
+			tap(x, y);
+		};
 		if (stage>=5) {
 			using Smoke = aoe::ui::MobileSmoke;
 			if (game_frames==50) {
@@ -435,7 +509,7 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 					return true;
 				}
 				Smoke::checkMatch();
-				tap(.74f,.045f);
+				tap_action(overview);
 			}
 			if (game_frames==57) {
 				Smoke::checkOverview(true);
@@ -445,10 +519,10 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 				sector=Smoke::startSector();
 				islands=hash;
 				screenshot(stage==5 ? "islands-a.png" : "islands-b.png");
-				tap(.74f,.045f);
+				tap_action(overview);
 			}
-			if (game_frames==63) tap(.91f,.048f);
-			if (game_frames==69) { tap(.41f,.94f); ++stage; home_frames=0; }
+			if (game_frames==63) tap_action(leave_menu);
+			if (game_frames==69) { tap_action(quit); ++stage; home_frames=0; }
 			return false;
 		}
 		if (fog_only && stage == 1) {
@@ -472,6 +546,111 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 				throw std::runtime_error("Villager did not reach and reveal the tapped black tile");
 			return false;
 		}
+		if (gesture_only && stage == 1) {
+			// Mobile-RTS gestures: tap, double tap, two-finger tap, two-finger box.
+			using Smoke = aoe::ui::MobileSmoke;
+			static Uint32 held = 0;
+			static unsigned singles = 0;
+			unsigned units = 0, workers = 0;
+			if (game_frames == 43) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
+			if (game_frames == 50) {
+				Smoke::selection(units, workers);
+				if (units != 1) throw std::runtime_error("Tap should select one unit, got " + std::to_string(units));
+				screenshot("gesture-tap.png");
+			}
+			// Far apart in time from the first tap, then a quick pair: a double tap.
+			if (game_frames == 80) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
+			if (game_frames == 82) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
+			if (game_frames == 88) {
+				Smoke::selection(units, workers);
+				if (units < 2 || workers != units)
+					throw std::runtime_error("Double tap should select every villager on screen, got " + std::to_string(units));
+				singles = units;
+				printf("[smoke] double tap selected %u villagers\n", units);
+				screenshot("gesture-double.png");
+				finger(SDL_FINGERDOWN, .30f, .40f);
+				finger(SDL_FINGERDOWN, .70f, .60f, 2);
+				finger(SDL_FINGERUP, .30f, .40f);
+				finger(SDL_FINGERUP, .70f, .60f, 2);
+			}
+			if (game_frames == 94) {
+				Smoke::selection(units, workers);
+				if (units) throw std::runtime_error("Two-finger tap should clear the selection");
+				finger(SDL_FINGERDOWN, .04f, .10f);
+				finger(SDL_FINGERDOWN, .96f, .84f, 2);
+				held = SDL_GetTicks();
+			}
+			if (held && game_frames > 94 && SDL_GetTicks() - held >= 320) {
+				screenshot("gesture-box.png");
+				finger(SDL_FINGERUP, .04f, .10f);
+				finger(SDL_FINGERUP, .96f, .84f, 2);
+				held = 0;
+				game_frames = 200;
+			}
+			if (game_frames == 206) {
+				Smoke::selection(units, workers);
+				if (units < singles)
+					throw std::runtime_error("Two-finger box should select the villagers, got " + std::to_string(units));
+				screenshot("gesture-box-selected.png");
+				printf("[smoke] Gestures: tap, double tap, two-finger tap and two-finger box work\n");
+				// Tap the ground: the group walks there and a marker shows the spot.
+				auto site = Smoke::buildSite(false);
+				tap(site.x, site.y);
+			}
+			if (game_frames == 214) {
+				if (!Smoke::hasMoveMarker()) throw std::runtime_error("Move order showed no destination marker");
+				screenshot("order-marker.png");
+			}
+			// Drag from a selected villager to issue an order.
+			static ImVec2 drag_from;
+			if (game_frames == 250) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
+			if (game_frames == 256) {
+				drag_from = Smoke::workerPoint();
+				finger(SDL_FINGERDOWN, drag_from.x, drag_from.y);
+				finger(SDL_FINGERMOTION, drag_from.x + .05f, drag_from.y + .03f);
+			}
+			if (game_frames == 258) finger(SDL_FINGERMOTION, drag_from.x + .14f, drag_from.y + .10f);
+			if (game_frames == 262) screenshot("order-drag.png");
+			if (game_frames == 264) finger(SDL_FINGERUP, drag_from.x + .14f, drag_from.y + .10f);
+			if (game_frames == 270) {
+				if (!Smoke::hasMoveMarker()) throw std::runtime_error("Drag from a selected unit gave no order");
+				screenshot("order-drag-done.png");
+				printf("[smoke] Drag to command works\n");
+				tap_action(home);  // select the town center
+			}
+			// A selected town center: tapping the ground plants its rally flag.
+			static float rx = 0, ry = 0;
+			static std::set<IdPoolRef> before;
+			static IdPoolRef fresh = invalid_ref;
+			static int fresh_frame = 0;
+			if (game_frames == 280) {
+				printf("[smoke] before rally tap, selected types: %s\n", Smoke::selection_names().c_str());
+				auto site = Smoke::emptyPoint();
+				tap(site.x, site.y);
+			}
+			if (game_frames == 288) {
+				if (!Smoke::rally(rx, ry))
+					throw std::runtime_error("Town center tap planted no rally flag; selected: " + Smoke::selection_names());
+				screenshot("rally-flag.png");
+				before = Smoke::villagers();
+				tap_range(recruit, research_tech);  // train a villager
+			}
+			if (game_frames > 288 && fresh == invalid_ref) {
+				for (IdPoolRef r : Smoke::villagers()) if (!before.count(r)) { fresh = r; fresh_frame = game_frames; }
+			}
+			if (fresh != invalid_ref && game_frames == fresh_frame + 150) {
+				bool moving = false;
+				const float d = Smoke::distance(fresh, rx, ry, moving);
+				printf("[smoke] new villager %.1f tiles from the rally point\n", d);
+				screenshot("rally-walk.png");
+				if (d > 1e8f || (d > 2.5f && !moving))
+					throw std::runtime_error("New villager ignored the rally flag");
+				printf("[smoke] Orders: marker, drag to command and rally flag work\n");
+				return true;
+			}
+			if (game_frames > 4000) throw std::runtime_error("Gesture smoke stalled");
+			return false;
+		}
 		bool wide = stage == 1;
 		if (game_frames == 43) {
 			auto point = aoe::ui::MobileSmoke::workerPoint();
@@ -480,12 +659,12 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		if (game_frames == 49) {
 			aoe::ui::MobileSmoke::checkSingle();
 			screenshot(wide ? "single.png" : "single-tablet.png");
-			tap(.9f,.84f);
+			tap_action(clear);
 		}
 		if (game_frames == 60) {
 			aoe::ui::MobileSmoke::checkMatch();
 			screenshot(wide ? "game.png" : "second-game.png");
-			tap(wide ? .40f : .43f, .84f);
+			tap_action(box_workers);
 		}
 		if (game_frames == 65) {
 			if (!selection_armed()) throw std::runtime_error("Touch button did not arm selection");
@@ -501,20 +680,20 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		if (game_frames == 73) {
 			aoe::ui::MobileSmoke::checkWorkers();
 			screenshot(wide ? "workers.png" : "workers-tablet.png");
-			tap(.55f,.93f);
+			tap_action(build_menu);
 		}
 		if (game_frames>=76 && game_frames<96 && (game_frames-76)%4==0) {
 			unsigned page=(game_frames-76)/4;
 			aoe::ui::MobileSmoke::checkPage(page);
 			if (wide) screenshot(("construction-"+std::to_string(page+1)+".png").c_str());
-			tap(.89f,.84f);
+			tap_action(more_buildings);
 		}
 		if (game_frames == 96) {
 			aoe::ui::MobileSmoke::checkPage(0);
 			screenshot(wide ? "build.png" : "build-tablet.png");
-			if (wide) tap(.235f,.88f);
+			if (wide) tap_action(house);
 			else {
-				finger(SDL_FINGERDOWN,.265f,.88f);
+				{ auto c = center_of(house, house + 1); finger(SDL_FINGERDOWN,c.x,c.y); }
 				auto blocked = aoe::ui::MobileSmoke::occupiedSite();
 				finger(SDL_FINGERMOTION,blocked.x,blocked.y+.07f);
 			}
@@ -523,11 +702,11 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		if (!wide && game_frames == 99) {
 			aoe::ui::MobileSmoke::checkDrag(false);
 			screenshot("drag-blocked.png");
-			finger(SDL_FINGERUP,.265f,.88f); // return to toolbar to cancel
+			{ auto c = center_of(house, house + 1); finger(SDL_FINGERUP,c.x,c.y); } // return to toolbar to cancel
 		}
 		if (!wide && game_frames == 102) {
 			drop = aoe::ui::MobileSmoke::buildSite(false);
-			finger(SDL_FINGERDOWN,.265f,.88f);
+			{ auto c = center_of(house, house + 1); finger(SDL_FINGERDOWN,c.x,c.y); }
 			finger(SDL_FINGERMOTION,drop.x,drop.y+.07f);
 		}
 		if (!wide && game_frames == 105) {
@@ -542,45 +721,45 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		if (game_frames == 115) {
 			aoe::ui::MobileSmoke::checkHouse();
 			screenshot(wide ? "placed.png" : "placed-tablet.png");
-			tap(.89f,.93f);
+			tap_action(home);
 		}
 		if (game_frames == 120) {
 			screenshot(wide ? "tech.png" : "tech-tablet.png");
-			tap(wide ? .235f : .265f,.88f);
+			tap_range(recruit, research_tech);
 		}
 		if (game_frames == 150) {
 			aoe::ui::MobileSmoke::checkQueue();
 			screenshot(wide ? "queue.png" : "queue-tablet.png");
-			tap(.41f,.88f);
+			tap_action(advance);
 		}
 		if (game_frames == 180) {
 			aoe::ui::MobileSmoke::checkResearch();
-			tap(wide ? .145f : .164f,.955f);
+			tap_map(.92f, .9f);
 		}
 		if (game_frames == 186) {
 			aoe::ui::MobileSmoke::checkMap();
 			if (stage == 3) {
-				tap(.90f,.84f); // clear town center
-			} else tap(.91f,.048f);
+				tap_action(clear); // clear town center
+			} else tap_action(leave_menu);
 		}
 		if (stage == 3 && game_frames>186) {
-			if (game_frames == 190) tap(.90f,.88f); // barracks shortcut
-			if (game_frames == 195) tap(.265f,.88f); // train
+			if (game_frames == 190) tap_action(find_barracks); // barracks shortcut
+			if (game_frames == 195) tap_range(recruit, research_tech); // train
 			if (game_frames == 225) {
 				aoe::ui::MobileSmoke::checkQueue();
 				screenshot("barracks.png");
 				SDL_SetWindowSize(SDL_GL_GetCurrentWindow(),1920,900);
 			}
-			if (game_frames == 231) tap(.90f,.84f);
-			if (game_frames == 236) tap(.78f,.85f); // center on the town
+			if (game_frames == 231) tap_action(clear);
+			if (game_frames == 236) tap_action(home); // center on the town
 			if (game_frames == 242) {
 				screenshot("rome-base.png");
-				tap(.74f,.045f);
+				tap_action(overview);
 			}
 			if (game_frames == 248) {
 				aoe::ui::MobileSmoke::checkOverview(true);
 				screenshot("rome-map.png");
-				tap(.74f,.045f);
+				tap_action(overview);
 			}
 			if (game_frames == 254) {
 				aoe::ui::MobileSmoke::checkOverview(false);
@@ -594,43 +773,43 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 			if (game_frames == 261) {
 				if (io.DisplaySize.y < 1400) throw std::runtime_error("Pinch zoom failed");
 				screenshot("rome-wide.png");
-				tap(.102f,.865f); // center of minimap
+				tap_map(.5f, .5f); // center of minimap
 			}
 			if (game_frames == 268) {
 				screenshot("rome-center.png");
-				tap(.91f,.048f);
+				tap_action(leave_menu);
 			}
 			if (game_frames==274) {
-				tap(.41f,.94f);
+				tap_action(quit);
 				stage=4; home_frames=0;
 			}
 			return false;
 		}
-		if (game_frames == 189 && stage==1) tap(.72f,.845f);
+		if (game_frames == 189 && stage==1) tap_action(music_toggle);
 		if (game_frames == 191) {
 			if (Mix_PlayingMusic()) throw std::runtime_error("Mute button did not stop music");
-			tap(.72f,.845f);
+			tap_action(music_toggle);
 		}
 		if (game_frames == 194) {
-			if (!Mix_PlayingMusic()) throw std::runtime_error("Unmute button did not restart music");
+			if (!Mix_PlayingMusic() && !TARGET_OS_SIMULATOR) throw std::runtime_error("Unmute button did not restart music");
 			aoe::ui::MobileSmoke::checkMenu(true);
 			screenshot("menu.png");
 			original=aoe::ui::MobileSmoke::terrainSignature();
-			tap(.63f,.94f); // existing Save Match target in the wide pause menu
+			tap_action(save_game);
 		}
 		if (game_frames == 199) {
 			auto *slots = ImGui::FindWindowByName("##SaveSlotsOverlay");
 			if (!slots || !slots->Active) throw std::runtime_error("Save slots did not open through the HUD");
 			screenshot("save-sheet.png");
 			saved = aoe::ui::MobileSmoke::checkSlots();
-			tap(.89f,.94f);
+			tap_action(back);
 		}
 		if (game_frames == 204) {
 			aoe::ui::MobileSmoke::checkMenu(false);
-			tap(.91f,.048f);
+			tap_action(leave_menu);
 		}
 		if (game_frames == 209) {
-			tap(.41f,.94f);
+			tap_action(quit);
 			stage = 2;
 			home_frames = 0;
 		}

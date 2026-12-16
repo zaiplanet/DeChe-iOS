@@ -20,6 +20,8 @@
 #include <cstdint>
 
 #include <initializer_list>
+#include <map>
+#include <set>
 #include <vector>
 
 /**
@@ -236,6 +238,13 @@ extern ImGuiIO *gui;
 extern ImGuiViewport *vp;
 
 // TODO refactor
+#ifdef BB_IOS
+// Fill [a, b) with a PC dialog texture (repeated), darkened by `shade` (alpha = strength).
+void tiled_panel(ImDrawList *dl, io::DrsId id, ImVec2 a, ImVec2 b, float scale, ImU32 shade);
+// Player colors used by the touch HUD (index = display color 1..8).
+ImU32 hud_player_color(unsigned color);
+#endif
+
 class MobileSmoke;
 class UICache final {
 	friend class MobileSmoke;
@@ -335,11 +344,41 @@ private:
 	void game_mouse_process();
 	void mouse_left_process();
 	void select_at(float mx, float my, bool select_area);
+	// Double tap: every own unit on screen of the tapped unit's kind.
+	bool select_same_type(float mx, float my);
 	void mouse_right_process();
 	void command_at(float mx, float my);
 	bool valid_site(EntityType type, int tx, int ty);
 	bool tile_at(float mx, float my, int &tx, int &ty, bool allow_unexplored = false);
 	void place_building(float mx, float my);
+#ifdef BB_IOS
+	// --- mobile orders (ui/mobile-orders.cpp) ---
+	// Render-side smoothing: the simulation moves units 30 times a second, the
+	// screen refreshes at 60-120 Hz. Draw units between their last two positions.
+	struct Smooth { float px, py, tx, ty; unsigned t, dt, seen; };
+	std::map<IdPoolRef, Smooth> smooth;
+	unsigned smooth_frame = 0;
+	ImVec2 smooth_pos(const Entity &ent);
+	void smooth_prune();
+	// Order feedback drawn on the ground: where units go, or what they act on.
+	enum class MarkerKind { move, attack, work, rally };
+	struct Marker { float x, y; unsigned t; MarkerKind kind; IdPoolRef target; };
+	std::vector<Marker> markers;
+	void add_marker(float tx, float ty, MarkerKind kind, IdPoolRef target = invalid_ref);
+	void show_markers();
+	// Rally points: a building's flag, where its newly trained units walk to.
+	struct Rally { float x, y; IdPoolRef target; };
+	std::map<IdPoolRef, Rally> rally;
+	std::set<IdPoolRef> known_units;
+	bool known_ready = false;
+	unsigned rally_ticks = ~0u; // bb::match_serial() of the match the rally state belongs to
+	bool try_set_rally(float mx, float my, const Entity *hit);
+	void apply_rally();
+	void show_rally();
+	// Selected units a drag can start from (touch "drag to command").
+	void publish_order_sources();
+	void show_order_drag();
+#endif
 
 	bool menu_btn(ImTextureID tex, const Assets &a, const char *lbl, float x, float scale, bool small);
 	bool frame_btn(const BackgroundColors &col, const char *lbl, float x, float y, float w, float h, float scale, bool invert=false);
