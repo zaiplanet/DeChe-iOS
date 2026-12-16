@@ -1,7 +1,4 @@
 #include "localization.hpp"
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
 // NOTE this header must be included before any OpenGL headers
 #include "engine/gfx.hpp"
 #include "engine.hpp"
@@ -1509,7 +1506,7 @@ void Engine::eventloop(SDL &sdl, gfx::GLprogram &prog, GLuint vao) {
 		ImGui_ImplSDL2_NewFrame();
 #ifdef BB_IOS
 		bb::frame(sdl.window);
-#if !defined(__APPLE__) || TARGET_OS_SIMULATOR
+#if !defined(__APPLE__)
 		bb::render_smoke_input();
 #endif
 #endif
@@ -1535,7 +1532,7 @@ void Engine::eventloop(SDL &sdl, gfx::GLprogram &prog, GLuint vao) {
 
 		GL::viewport(0, 0, w, h);
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-#if defined(BB_IOS) && (!defined(__APPLE__) || TARGET_OS_SIMULATOR)
+#if defined(BB_IOS) && !defined(__APPLE__)
 		std::string smoke_error;
 		{ std::lock_guard<std::mutex> lk(m_async); smoke_error = bb_data_error; }
 		if (bb::render_smoke_frame(assets_good, smoke_error, menu_state == MenuState::multiplayer_game)) done = true;

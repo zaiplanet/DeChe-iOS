@@ -38,10 +38,6 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - Game luôn chạy ngang, kể cả màn hình khởi động.
 - Bundle ID đổi thành `com.zaiplanet.deche`. iOS coi đây là một app riêng: cài song song được với bản iOSVN, nhưng không dùng chung dữ liệu lưu. Nếu muốn mang trận cũ sang, hãy xuất file `.deche` từ bản cũ rồi nhập vào bản này.
 
-### Kiểm thử
-- Kịch bản smoke của repo giờ chạy được trong iOS Simulator. Các cú chạm trong kịch bản tìm nút theo chức năng thay vì toạ độ cố định.
-- Thêm kịch bản kiểm tra cử chỉ, đặt biến môi trường `DECHE_GESTURE_SMOKE=1`: chạm, chạm đúp, chạm hai ngón, khung hai ngón, marker đích, kéo-ra-lệnh và cờ tập kết (dân mới tự đi tới cờ).
-
 ---
 
 Đế Chế Rebuild 1 là bản Đế Chế cho iPhone và iPad, có điều khiển cảm ứng và chơi với tối đa 7 đối thủ máy. Bạn cũng có thể rủ bạn bè tạo phòng LAN. Đây là dự án của người hâm mộ, không phải bản phát hành chính thức của Microsoft.

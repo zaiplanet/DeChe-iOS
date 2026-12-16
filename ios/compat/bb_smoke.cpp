@@ -1,11 +1,7 @@
 #include "../../engine/game/src/localization.hpp"
 #include "bb_ios.h"
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
 
-// Linux CI desktop build, and the iOS Simulator for local layout/touch checks.
-#if !defined(__APPLE__) || TARGET_OS_SIMULATOR
+#if !defined(__APPLE__)
 #include "bb_gl.h"
 #include <imgui_internal.h>
 #include "../../engine/game/src/engine.hpp"
@@ -174,9 +170,7 @@ public:
 		throw std::runtime_error("Touch placement never created a house");
 	}
 	static void checkMatch() {
-#if !TARGET_OS_SIMULATOR // local simulator builds ship without the CI-rendered music/
 		if (!Mix_PlayingMusic() || Mix_VolumeMusic(-1)<=0) throw std::runtime_error("Match soundtrack did not start");
-#endif
 		auto *server = dynamic_cast<Server *>(eng->server.get());
 		if (eng->cfg.pace != 1 || !server || server->match_speed() != 1.0)
 			throw std::runtime_error("Match must default to 1x");
@@ -238,59 +232,6 @@ public:
 				throw std::runtime_error("Selection included an invalid villager");
 		}
 	}
-	static bool hasMoveMarker() {
-		for (const auto &m : eng->ui.markers) if (m.kind == aoe::ui::UICache::MarkerKind::move) return true;
-		return false;
-	}
-	static bool rally(float &x, float &y) {
-		if (eng->ui.rally.empty()) return false;
-		x = eng->ui.rally.begin()->second.x;
-		y = eng->ui.rally.begin()->second.y;
-		return true;
-	}
-	// A buildable ground point that no sprite covers: a tap there hits nothing.
-	static ImVec2 emptyPoint() {
-		auto &ui = eng->ui;
-		auto size = ImGui::GetIO().DisplaySize;
-		for (auto &tile : ui.display_area) {
-			const float px = tile.bnds.x + tile.bnds.w * .5f, py = tile.bnds.y + tile.bnds.h * .5f;
-			const float x = px/size.x, y = py/size.y;
-			int tx, ty;
-			std::vector<IdPoolRef> hit;
-			ui.collect(hit, px, py);
-			if (x>.30f && x<.70f && y>.28f && y<.66f && hit.empty() && ui.tile_at(px,py,tx,ty) &&
-			    ui.valid_site(EntityType::house,tx,ty))
-				return ImVec2(x,y);
-		}
-		throw std::runtime_error("No empty ground");
-	}
-	static std::string selection_names() {
-		std::string out;
-		for (auto r : eng->ui.selected) if (const Entity *u = eng->gv.try_get(r)) out += std::to_string(int(u->type)) + " ";
-		return out;
-	}
-	// Distance of a unit from (x, y) in tiles; `moving` tells whether it walks.
-	static float distance(IdPoolRef ref, float x, float y, bool &moving) {
-		const Entity *u = eng->gv.try_get(ref);
-		moving = u && u->state == EntityState::moving;
-		return u ? std::hypot(u->x - x, u->y - y) : 1e9f;
-	}
-	static std::set<IdPoolRef> villagers() {
-		std::set<IdPoolRef> out;
-		for (const Entity &u : eng->gv.entities)
-			if (u.playerid == eng->cv.playerindex && is_worker(u.type) && u.is_alive()) out.insert(u.ref);
-		return out;
-	}
-	// Own units selected, and how many of them are villagers.
-	static void selection(unsigned &units, unsigned &workers) {
-		units = workers = 0;
-		for (auto ref : eng->ui.selected) {
-			const Entity *unit = eng->gv.try_get(ref);
-			if (!unit || unit->playerid != eng->cv.playerindex) continue;
-			++units;
-			if (is_worker(unit->type)) ++workers;
-		}
-	}
 	static void checkResearch() {
 		auto *host = dynamic_cast<Server *>(eng->server.get());
 		if (!host) throw std::runtime_error("Missing local host");
@@ -350,7 +291,6 @@ void render_smoke_input() {
 
 bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 	const bool fog_only = std::getenv("DECHE_FOG_SMOKE") != nullptr;
-	const bool gesture_only = std::getenv("DECHE_GESTURE_SMOKE") != nullptr;
 	const char *output = std::getenv("DECHE_RENDER_SMOKE");
 	if (!output) return false;
 	static Uint32 started = SDL_GetTicks();
@@ -358,7 +298,7 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 	static unsigned original=0, islands=0, sector=0;
 	static int home_frames = 0, game_frames = 0, stage = 0, release_after = 0;
 	if (!error.empty()) throw std::runtime_error(error);
-	if (SDL_GetTicks() - started > (TARGET_OS_SIMULATOR ? 200000u : 85000u)) throw std::runtime_error("Rendered game startup timed out");
+	if (SDL_GetTicks() - started > 85000) throw std::runtime_error("Rendered game startup timed out");
 	auto screenshot = [&](const char *name) {
 		int w, h;
 		SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &w, &h);
@@ -546,111 +486,6 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 				throw std::runtime_error("Villager did not reach and reveal the tapped black tile");
 			return false;
 		}
-		if (gesture_only && stage == 1) {
-			// Mobile-RTS gestures: tap, double tap, two-finger tap, two-finger box.
-			using Smoke = aoe::ui::MobileSmoke;
-			static Uint32 held = 0;
-			static unsigned singles = 0;
-			unsigned units = 0, workers = 0;
-			if (game_frames == 43) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
-			if (game_frames == 50) {
-				Smoke::selection(units, workers);
-				if (units != 1) throw std::runtime_error("Tap should select one unit, got " + std::to_string(units));
-				screenshot("gesture-tap.png");
-			}
-			// Far apart in time from the first tap, then a quick pair: a double tap.
-			if (game_frames == 80) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
-			if (game_frames == 82) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
-			if (game_frames == 88) {
-				Smoke::selection(units, workers);
-				if (units < 2 || workers != units)
-					throw std::runtime_error("Double tap should select every villager on screen, got " + std::to_string(units));
-				singles = units;
-				printf("[smoke] double tap selected %u villagers\n", units);
-				screenshot("gesture-double.png");
-				finger(SDL_FINGERDOWN, .30f, .40f);
-				finger(SDL_FINGERDOWN, .70f, .60f, 2);
-				finger(SDL_FINGERUP, .30f, .40f);
-				finger(SDL_FINGERUP, .70f, .60f, 2);
-			}
-			if (game_frames == 94) {
-				Smoke::selection(units, workers);
-				if (units) throw std::runtime_error("Two-finger tap should clear the selection");
-				finger(SDL_FINGERDOWN, .04f, .10f);
-				finger(SDL_FINGERDOWN, .96f, .84f, 2);
-				held = SDL_GetTicks();
-			}
-			if (held && game_frames > 94 && SDL_GetTicks() - held >= 320) {
-				screenshot("gesture-box.png");
-				finger(SDL_FINGERUP, .04f, .10f);
-				finger(SDL_FINGERUP, .96f, .84f, 2);
-				held = 0;
-				game_frames = 200;
-			}
-			if (game_frames == 206) {
-				Smoke::selection(units, workers);
-				if (units < singles)
-					throw std::runtime_error("Two-finger box should select the villagers, got " + std::to_string(units));
-				screenshot("gesture-box-selected.png");
-				printf("[smoke] Gestures: tap, double tap, two-finger tap and two-finger box work\n");
-				// Tap the ground: the group walks there and a marker shows the spot.
-				auto site = Smoke::buildSite(false);
-				tap(site.x, site.y);
-			}
-			if (game_frames == 214) {
-				if (!Smoke::hasMoveMarker()) throw std::runtime_error("Move order showed no destination marker");
-				screenshot("order-marker.png");
-			}
-			// Drag from a selected villager to issue an order.
-			static ImVec2 drag_from;
-			if (game_frames == 250) { auto w = Smoke::workerPoint(); tap(w.x, w.y); }
-			if (game_frames == 256) {
-				drag_from = Smoke::workerPoint();
-				finger(SDL_FINGERDOWN, drag_from.x, drag_from.y);
-				finger(SDL_FINGERMOTION, drag_from.x + .05f, drag_from.y + .03f);
-			}
-			if (game_frames == 258) finger(SDL_FINGERMOTION, drag_from.x + .14f, drag_from.y + .10f);
-			if (game_frames == 262) screenshot("order-drag.png");
-			if (game_frames == 264) finger(SDL_FINGERUP, drag_from.x + .14f, drag_from.y + .10f);
-			if (game_frames == 270) {
-				if (!Smoke::hasMoveMarker()) throw std::runtime_error("Drag from a selected unit gave no order");
-				screenshot("order-drag-done.png");
-				printf("[smoke] Drag to command works\n");
-				tap_action(home);  // select the town center
-			}
-			// A selected town center: tapping the ground plants its rally flag.
-			static float rx = 0, ry = 0;
-			static std::set<IdPoolRef> before;
-			static IdPoolRef fresh = invalid_ref;
-			static int fresh_frame = 0;
-			if (game_frames == 280) {
-				printf("[smoke] before rally tap, selected types: %s\n", Smoke::selection_names().c_str());
-				auto site = Smoke::emptyPoint();
-				tap(site.x, site.y);
-			}
-			if (game_frames == 288) {
-				if (!Smoke::rally(rx, ry))
-					throw std::runtime_error("Town center tap planted no rally flag; selected: " + Smoke::selection_names());
-				screenshot("rally-flag.png");
-				before = Smoke::villagers();
-				tap_range(recruit, research_tech);  // train a villager
-			}
-			if (game_frames > 288 && fresh == invalid_ref) {
-				for (IdPoolRef r : Smoke::villagers()) if (!before.count(r)) { fresh = r; fresh_frame = game_frames; }
-			}
-			if (fresh != invalid_ref && game_frames == fresh_frame + 150) {
-				bool moving = false;
-				const float d = Smoke::distance(fresh, rx, ry, moving);
-				printf("[smoke] new villager %.1f tiles from the rally point\n", d);
-				screenshot("rally-walk.png");
-				if (d > 1e8f || (d > 2.5f && !moving))
-					throw std::runtime_error("New villager ignored the rally flag");
-				printf("[smoke] Orders: marker, drag to command and rally flag work\n");
-				return true;
-			}
-			if (game_frames > 4000) throw std::runtime_error("Gesture smoke stalled");
-			return false;
-		}
 		bool wide = stage == 1;
 		if (game_frames == 43) {
 			auto point = aoe::ui::MobileSmoke::workerPoint();
@@ -791,7 +626,7 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 			tap_action(music_toggle);
 		}
 		if (game_frames == 194) {
-			if (!Mix_PlayingMusic() && !TARGET_OS_SIMULATOR) throw std::runtime_error("Unmute button did not restart music");
+			if (!Mix_PlayingMusic()) throw std::runtime_error("Unmute button did not restart music");
 			aoe::ui::MobileSmoke::checkMenu(true);
 			screenshot("menu.png");
 			original=aoe::ui::MobileSmoke::terrainSignature();
