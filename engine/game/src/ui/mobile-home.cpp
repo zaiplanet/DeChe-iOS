@@ -953,7 +953,7 @@ void Engine::show_mobile_home() {
 				int mode = panel.choices("mode", tr("Kiểu bản đồ"), map_modes, 3, cfg.map_mode, &open_maps);
 				const char *map_action = mode == 1 ? tr("Chọn mẫu bản đồ") :
 					mode == 2 ? tr("Chọn màn chiến dịch") : tr("Chọn bản đồ");
-				int rmap = cfg.random_map, rsize = cfg.random_size, size = cfg.map_size;
+				int rmap = cfg.random_map, rsize = cfg.random_size, size = int(unsigned(cfg.map_size) % pc_map_count);
 				const auto &names = old_lang.civ_names;
 				const float available = ImGui::GetContentRegionAvail().x;
 				const bool paired = !names.empty() && available >= 530*u;

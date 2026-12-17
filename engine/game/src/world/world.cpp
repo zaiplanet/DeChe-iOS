@@ -2396,6 +2396,7 @@ void World::create_entities() {
 	bool changed_coast = false;
 
 	std::array<unsigned,8> slots{0,1,2,3,4,5,6,7};
+	std::vector<char> mainland; // PC terrain: largest connected dry landmass
 	if (map_mode == 1) slots=starting_sectors(scn.seed,unsigned(non_gaia_players()));
 	// create player stuff
 	for (unsigned pid = first_player_idx; pid < this->players.size(); ++pid) {
@@ -2404,7 +2405,63 @@ void World::create_entities() {
 		int t_x = (int)(eps_x + eps_hw * cos(angle) + unif_jx(re));
 		int t_y = (int)(eps_y + eps_hh * sin(angle) + unif_jy(re));
 		// Match terrain generation’s island assignment, even with fixed_start.
-		if (!pc_tiles.empty() || non_gaia_players() > 4) {
+		if (map_mode == 0 && !pc_tiles.empty()) {
+			// PC campaign terrain was authored for its own mission, not for these bases.
+			// Keep every base on the largest landmass, so armies can walk to each other,
+			// and spread the bases out instead of using fixed sectors.
+			if (mainland.empty()) {
+				mainland.assign(size_t(t.w) * t.h, 0);
+				std::vector<int> comp(size_t(t.w) * t.h, -1);
+				std::vector<unsigned> q;
+				int main_id = -1;
+				size_t main_n = 0;
+				const int nb[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+				for (unsigned s = 0; s < t.w * t.h; ++s) {
+					if (comp[s] >= 0 || !is_dry_land(Terrain::tile_type(t.tile_at(s % t.w, s / t.w)))) continue;
+					comp[s] = int(s);
+					q.assign(1, s);
+					for (size_t i = 0; i < q.size(); ++i) {
+						const int x = int(q[i] % t.w), y = int(q[i] / t.w);
+						for (const auto &d : nb) {
+							const int nx = x + d[0], ny = y + d[1];
+							if (nx < 0 || ny < 0 || nx >= int(t.w) || ny >= int(t.h)) continue;
+							const unsigned n = unsigned(ny) * t.w + unsigned(nx);
+							if (comp[n] >= 0 || !is_dry_land(Terrain::tile_type(t.tile_at(nx, ny)))) continue;
+							comp[n] = int(s);
+							q.push_back(n);
+						}
+					}
+					if (q.size() > main_n) { main_n = q.size(); main_id = int(s); }
+				}
+				for (size_t s = 0; s < comp.size(); ++s) mainland[s] = comp[s] == main_id;
+			}
+			// margin >= 8 keeps the 15x15 clearing test (-6..+8) inside the map.
+			// Bases need room for a town center, barracks and their resources, so
+			// demand a minimum spacing first and relax it only on cramped maps.
+			const int margin = std::clamp(int(std::min(t.w, t.h)) / 10, 8, 14);
+			long best = LONG_MIN;
+			int best_x = t_x, best_y = t_y;
+			for (int spacing : {18, 13, 9, 0}) {
+				for (int y = margin; y < int(t.h) - margin; y += 2)
+					for (int x = margin; x < int(t.w) - margin; x += 2) {
+						if (!mainland[size_t(y) * t.w + x]) continue;
+						int nearest = INT_MAX;
+						for (const auto &b : bases) nearest = std::min(nearest, std::max(std::abs(b.first - x), std::abs(b.second - y)));
+						if (nearest < spacing) continue;
+						long score = 0;
+						for (int yy = y-6; yy <= y+8; ++yy) for (int xx = x-6; xx <= x+8; ++xx) {
+							if (!mainland[size_t(yy) * t.w + xx]) score -= 150;
+							else if (t.h_at(xx, yy) != t.h_at(x, y)) score -= 4;
+						}
+						if (bases.empty()) score -= 3L * (std::abs(x - t_x) + std::abs(y - t_y));
+						else score += 40L * nearest;
+						if (score > best) { best = score; best_x = x; best_y = y; }
+					}
+				if (best != LONG_MIN) break;
+			}
+			t_x = best_x;
+			t_y = best_y;
+		} else if (!pc_tiles.empty() || non_gaia_players() > 4) {
 			const auto &sector = map_sectors[slots.at(pid-first_player_idx)];
 			int size = t.w/3, best = INT_MAX;
 			// A 15x15 clearing fits even in the smallest sector. Search the

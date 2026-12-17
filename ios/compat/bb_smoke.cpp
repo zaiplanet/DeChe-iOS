@@ -17,7 +17,12 @@
 namespace aoe::ui {
 class MobileSmoke {
 public:
-	static void provision() { eng->cfg.rich_start = true; }
+	static void provision() {
+		eng->cfg.rich_start = true;
+		// The scouting and fog checks need unexplored terrain; matches now default to a revealed map.
+		eng->cfg.reveal_map = false;
+		eng->cfg.fog_of_war = true;
+	}
 	static void largeMatch() {
 		eng->cfg.map_size = 12; // Birth of Rome
 		if (eng->cfg.map_tiles() != 250) throw std::runtime_error("Expected a 250x250 map");

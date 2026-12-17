@@ -35,6 +35,9 @@ std::string g_docs;
 float g_lw = 0, g_lh = 0;           // logical UI size
 float g_sx = 1, g_sy = 1;           // logical px per window point
 float g_zoom = .82f;                 // pinch zoom while in a game (1 = 600 logical px tall)
+// Phones show far less of the map than a PC monitor: allow a close view where
+// units and buildings are large enough to read and tap (~270 logical px tall).
+constexpr float kMaxZoom = 2.2f;
 bool g_match_active = false;
 
 bool is_dir(const std::string &p) {
@@ -603,7 +606,7 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 			// Pinch: spreading the fingers zooms in, pinching zooms out.
 			float d = spread(win);
 			if (g_pinch_d0 > 20 && d > 0)
-				g_zoom = std::min(1.3f, std::max(0.40f, g_zoom0 * d / g_pinch_d0));
+				g_zoom = std::min(kMaxZoom, std::max(0.40f, g_zoom0 * d / g_pinch_d0));
 		}
 		return true;
 	}

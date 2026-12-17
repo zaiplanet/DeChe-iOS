@@ -11,6 +11,7 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - **Hai ngón giữ yên khoảng 0,2 giây:** hiện khung chọn, hai ngón là hai góc đối diện.
 - **Chạm nhanh bằng hai ngón:** bỏ chọn tất cả.
 - **Hai ngón di chuyển:** kéo bản đồ; chụm hoặc mở hai ngón để thu phóng.
+- **Zoom sát hơn:** mức phóng to tối đa tăng từ 1,3× lên 2,2×, nên nhà và lính trên màn hình điện thoại đủ lớn để nhìn rõ và chạm trúng. Thanh HUD giữ nguyên kích thước khi zoom.
 
 ### Phản hồi khi ra lệnh
 - Ra lệnh đi thì chỗ được chạm hiện vòng đích thu nhỏ dần cùng hoạt ảnh "move to" của bản PC.
@@ -27,6 +28,11 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - Khi không chọn gì, thanh dưới biến mất. Chỉ còn minimap nhỏ ở góc trái và 5 nút tắt ở góc phải (Dân rảnh, Khoanh dân, Chọn quân, Nhà chính, Nhà lính), nên bản đồ chiếm gần hết màn hình.
 - Khi chọn đơn vị hoặc nhà, thanh lệnh mới hiện ra, thấp hơn trước.
 - Nền thanh HUD, bản đồ tổng quan và các bảng menu dùng hoạ tiết gạch đá lấy từ hộp thoại của bản PC, thay cho nền một màu.
+
+### Bản đồ
+- **Đối thủ trên bản đồ "Địa hình PC":** các bản đồ này lấy từ màn chiến dịch của bản PC nên có nhiều đảo và vùng nước. Trước đây căn cứ được đặt theo ô cố định nên AI có thể nằm trên đảo khác, không có đường bộ để đánh nhau. Giờ mọi căn cứ đều được đặt trên vùng đất liền lớn nhất, cách xa nhau, và luôn đi bộ tới nhau được, kể cả trên bản đồ nhỏ 48×48.
+- **Sửa lỗi bản đồ ở lần cài đầu:** cấu hình mặc định trỏ ra ngoài danh sách bản đồ PC, làm trận đầu tiên mở một bản đồ sai. Giờ bản đồ mặc định là "Siege In Canaan" (96×96, ít nước).
+- **Mở sẵn bản đồ, tắt sương mù:** trận mới mặc định thấy toàn bộ bản đồ, không có lớp phủ mờ, để dễ thấy địa hình và đối thủ. Có thể bật lại trong **Trận mới → Luật chơi & đời khởi đầu** (Có sương mù / Mở sẵn bản đồ).
 
 ### Cài đặt
 - Thêm **Cài đặt → Hình & âm thanh → Cỡ chữ HUD trong trận**, gồm 5 mức từ 85% đến 145%. Lựa chọn được lưu lại.

@@ -39,7 +39,7 @@ public:
 	bool autostart;
 	UiLanguage language = UiLanguage::Vietnamese;
 	double music_volume, sfx_volume;
-	int pace = 1, map_size = 50, opponents = 1, difficulty = 1, civilization = 0;
+	int pace = 1, map_size = 11, opponents = 1, difficulty = 1, civilization = 0;
 	int map_mode = 0, random_map = 3, random_size = 1, team_mode = 0, player_color = 0;
 	int player_start_age = 1, ai_start_age = 1;
 	int victory_mode = 0, score_target = 900, time_years = 9000;
@@ -49,10 +49,10 @@ public:
 	unsigned match_seed();
 	std::array<unsigned, MAX_PLAYERS> match_teams(unsigned n, unsigned seed) const;
 	int custom_teams[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-	bool rich_start = false, reveal_map = false, fog_of_war = true, full_light = false, death_match = false;
+	bool rich_start = false, reveal_map = true, fog_of_war = false, full_light = false, death_match = false;
 	unsigned map_tiles() const {
 		static constexpr unsigned sizes[] = {72, 120, 168, 250};
-		return map_mode == 1 ? sizes[unsigned(random_size) % 4] : pc_maps[map_size].size;
+		return map_mode == 1 ? sizes[unsigned(random_size) % 4] : pc_maps[unsigned(map_size) % pc_map_count].size;
 	}
 
 	static constexpr uint32_t magic = 0x06ce09f6;
