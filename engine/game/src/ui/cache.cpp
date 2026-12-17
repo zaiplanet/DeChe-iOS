@@ -381,10 +381,10 @@ bool UICache::bb_action(int action) {
 	if (action==bb::more_buildings) {
 		place_type=-1;
 		feedback.clear();
-		build_page=(build_page+1)%build_pages;
+		build_next=true;  // the HUD knows the card width and glides one screen on
 		return true;
 	}
-	if (action==bb::build_menu) build_page=0;
+	if (action==bb::build_menu) { build_scroll=build_fling=0; build_target=-1; build_next=false; }
 	if (action == bb::more_units) { portrait_start += 5; return true; }
 	if (action == bb::more_recruits) { ++train_page; return true; }
 	if (action == bb::more_techs) { ++tech_page; return true; }
@@ -564,11 +564,6 @@ bool UICache::bb_action(int action) {
 		place_type = build_menu = -1;
 		bb::arm_selection(action == bb::box_workers && !bb::selection_armed());
 		if (action == bb::box_workers || action == bb::back) { mobile_panel = 0; return true; }
-		if (action >= bb::build_page_0 && action < bb::build_page_0 + int(build_pages)) {
-			build_page = unsigned(action - bb::build_page_0);
-			mobile_panel = bb::build_menu;
-			return true;
-		}
 		if (action == bb::build_menu) {
 			if (mobile_panel != bb::build_menu) {
 				bool has_worker = false;
@@ -589,7 +584,7 @@ bool UICache::bb_action(int action) {
 				if (auto *host = dynamic_cast<Server *>(e->server.get());
 				    host && host->can_found_nomad_center(player_index())) {
 					for (unsigned i = 0; i < choice_count; ++i)
-						if (building_choices[i].type == EntityType::town_center) build_page = i / 4;
+						if (building_choices[i].type == EntityType::town_center) build_target = int(i);
 				}
 				mobile_panel = bb::build_menu;
 			} else {

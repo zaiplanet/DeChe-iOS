@@ -224,9 +224,13 @@ public:
 			throw std::runtime_error("Missing overwrite confirmation");
 		return true;
 	}
-	static void checkPage(unsigned page) {
-		if (eng->ui.mobile_panel!=bb::build_menu || eng->ui.build_page!=page)
-			throw std::runtime_error("Construction page did not change");
+	// at_start: the card row shows the first buildings; otherwise it has scrolled on.
+	static void checkStrip(bool at_start) {
+		if (eng->ui.mobile_panel!=bb::build_menu)
+			throw std::runtime_error("Construction menu closed");
+		const float s = eng->ui.build_scroll;
+		if (at_start ? s >= 1 : s < 1)
+			throw std::runtime_error(at_start ? "Construction row did not scroll back" : "Construction row did not scroll");
 	}
 	static void checkWorkers() {
 		const auto &group = eng->ui.selected;
@@ -522,14 +526,24 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 			screenshot(wide ? "workers.png" : "workers-tablet.png");
 			tap_action(build_menu);
 		}
-		if (game_frames>=76 && game_frames<96 && (game_frames-76)%4==0) {
-			unsigned page=(game_frames-76)/4;
-			aoe::ui::MobileSmoke::checkPage(page);
-			if (wide) screenshot(("construction-"+std::to_string(page+1)+".png").c_str());
+		// The card row: "More" glides it on, a flick to the right brings it back.
+		static ImVec2 swipe;
+		if (game_frames == 76) {
+			aoe::ui::MobileSmoke::checkStrip(true);
+			if (wide) screenshot("construction-1.png");
 			tap_action(more_buildings);
 		}
+		if (game_frames == 84) {
+			aoe::ui::MobileSmoke::checkStrip(false);
+			if (wide) screenshot("construction-2.png");
+			swipe = center_of(market, market + 1);
+			finger(SDL_FINGERDOWN, swipe.x, swipe.y, 7);
+		}
+		if (game_frames > 84 && game_frames <= 90)
+			finger(SDL_FINGERMOTION, swipe.x + .1f * (game_frames - 84), swipe.y, 7);
+		if (game_frames == 90) finger(SDL_FINGERUP, swipe.x + .6f, swipe.y, 7);
 		if (game_frames == 96) {
-			aoe::ui::MobileSmoke::checkPage(0);
+			aoe::ui::MobileSmoke::checkStrip(true);
 			screenshot(wide ? "build.png" : "build-tablet.png");
 			if (wide) tap_action(house);
 			else {

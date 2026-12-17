@@ -271,7 +271,11 @@ class UICache final {
 	int mobile_panel = 0;
 	unsigned confirm_slot = 0;
 	size_t portrait_start = 0;
-	unsigned build_page = 0;
+	// Build menu card row: scroll offset and glide speed (logical px), a card index to
+	// glide to the left edge (-1: none) and a pending "show more" press.
+	float build_scroll = 0, build_fling = 0;
+	int build_target = -1;
+	bool build_next = false;
 	unsigned train_page = 0;
 	unsigned tech_page = 0;
 	unsigned dip_page = 0;

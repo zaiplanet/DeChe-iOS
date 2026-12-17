@@ -274,7 +274,8 @@ constexpr Uint32 kTwoHoldMs = 200;   // two still fingertips this long start a b
 // two: two fingers just landed (box, pan or tap?); box2: box between the fingertips;
 // two_done: gesture finished, wait until every finger is up.
 // order: a drag that began on a selected unit; releasing it on the map commands it.
-enum class Mode { none, pending, drag, pan1, box, pan, held, button, building, minimap, two, box2, two_done, order };
+// strip: a horizontal swipe that started on a build-menu card scrolls the card row.
+enum class Mode { none, pending, drag, pan1, box, pan, held, button, building, minimap, two, box2, two_done, order, strip };
 
 struct Finger { float x, y; };      // normalized 0..1
 struct Rect { float x, y, w, h; bool has(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; } };
@@ -423,6 +424,9 @@ float spread(SDL_Window *win) {
 	return std::hypot((a->second.x - b->second.x) * w, (a->second.y - b->second.y) * h);
 }
 
+float g_strip_dx = 0, g_strip_fling = 0, g_strip_v = 0;  // swipe on the build cards
+Uint32 g_strip_t = 0;
+
 void add_pan(float dx, float dy) {
 	std::lock_guard<std::mutex> lk(g_pan_lock);
 	g_pan_x += dx; g_pan_y += dy;
@@ -521,6 +525,7 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 			map_position(x, y);
 		} else if (g_fingers.size() == 1 && (g_pressed = button_at(x, y)) >= 0) {
 			g_mode = Mode::button;
+			g_x0 = g_lx = x; g_y0 = g_ly = y;
 		} else if (g_fingers.size() == 1) {
 			g_mode = Mode::pending; g_x0 = g_lx = x; g_y0 = g_ly = y; g_t0 = SDL_GetTicks();
 			g_on_ui = !in_game() || on_ui(x, y);
@@ -570,6 +575,28 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 			start_pan();  // the fingers moved before the box began: scroll / pinch
 		}
 		if (g_mode == Mode::minimap) { map_position(x, y); return true; }
+		if (g_mode == Mode::button && build_icon(g_pressed) && g_fingers.size()==1 && y>=g_hud_bottom.y &&
+		    std::fabs(x - g_x0) > kMove * g_lh / 600 && std::fabs(x - g_x0) > std::fabs(y - g_y0)) {
+			// Sideways along the dock: scroll the cards. Upwards onto the map: place.
+			g_mode = Mode::strip;
+			g_pressed = -1;
+			g_strip_v = 0;
+			g_strip_t = SDL_GetTicks();
+			std::lock_guard<std::mutex> lk(g_pan_lock);
+			g_strip_dx += x - g_x0;
+			g_lx = x;
+			return true;
+		}
+		if (g_mode == Mode::strip) {
+			const Uint32 now = SDL_GetTicks();
+			const float dx = x - g_lx;
+			if (now > g_strip_t) g_strip_v = .6f * g_strip_v + .4f * dx * 1000.f / float(now - g_strip_t);
+			g_strip_t = now;
+			g_lx = x;
+			std::lock_guard<std::mutex> lk(g_pan_lock);
+			g_strip_dx += dx;
+			return true;
+		}
 		if (g_mode == Mode::button && build_icon(g_pressed) && g_fingers.size()==1 && y<g_hud_bottom.y) {
 			g_build = {};
 			g_build.action = g_pressed;
@@ -630,6 +657,15 @@ bool event(SDL_Event &ev, SDL_Window *win) {
 		}
 		if (g_mode == Mode::two_done) {
 			if (g_fingers.empty()) g_mode = Mode::none;
+			return true;
+		}
+		if (g_mode == Mode::strip) {
+			// A flick keeps the row gliding; a finger that stopped before lifting does not.
+			if (g_fingers.empty()) {
+				std::lock_guard<std::mutex> lk(g_pan_lock);
+				g_strip_fling = SDL_GetTicks() - g_strip_t < 90 ? g_strip_v : 0;
+				g_mode = Mode::none;
+			}
 			return true;
 		}
 		if (g_mode == Mode::building) {
@@ -931,6 +967,12 @@ void overlay() {
 	}
 	dl->PopClipRect();
 	dl->Flags = flags;
+}
+
+void take_strip_scroll(float &dx, float &fling) {
+	std::lock_guard<std::mutex> lk(g_pan_lock);
+	dx = g_strip_dx; fling = g_strip_fling;
+	g_strip_dx = g_strip_fling = 0;
 }
 
 void take_pan(float &dx, float &dy) {

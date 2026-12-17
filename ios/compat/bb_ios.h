@@ -106,6 +106,10 @@ void action_done(int action, bool ok);
 // Camera pan requested by a one- or two-finger drag since the last call (logical px).
 void take_pan(float &dx, float &dy);
 
+// Horizontal swipe on the build-menu cards since the last call (logical px, finger
+// direction), and the release speed in px/s when the finger has just flicked (else 0).
+void take_strip_scroll(float &dx, float &fling);
+
 void open_url(const char *url);
 
 // <game>/data/<name> if it exists (any letter case), else <game>/data/<alt>.

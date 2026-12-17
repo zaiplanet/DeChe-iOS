@@ -445,25 +445,51 @@ void UICache::show_mobile_hud() {
 	if (mobile_panel) key(4,1,bb::back,tr("Quay lại"));
 	switch (mobile_panel) {
 	case bb::build_menu: {
-		const char *page_hint[] = {
-			tr("Trang 1/5: Nhà cơ bản (Đời 1)"),
-			tr("Trang 2/5: Kinh tế & Quân sự (Đời 2)"),
-			tr("Trang 3/5: Công trình Đời 3"),
-			tr("Trang 4/5: Hải quân & Phòng thủ"),
-			tr("Trang 5/5: Đời 4 (Kỳ quan & Cổng)")
-		};
-		info = std::string(page_hint[build_page % build_pages]) + tr("  ·  Chạm số trang [1..5] hoặc kéo ra đất");
+		info = tr("Vuốt trái/phải để xem các nhà  ·  Kéo thẻ lên bản đồ để xây");
 		if (!worker) info = tr("Không còn dân sống sót  ·  Xin dân từ Nhà chính để xây");
-		// Numbered direct page selector pills above dock (keeps build_pages == 5 & card slots intact)
-		for (unsigned pg = 0; pg < build_pages; ++pg) {
-			char plbl[8];
-			snprintf(plbl, sizeof plbl, "%u", pg + 1);
-			button(bb::build_page_0 + int(pg), start + pg * 48 * u, dock_y - 34 * u, 42 * u, 28 * u, plbl, build_page == pg);
+		// One row of every building, scrolled by swiping along the dock (columns 0-3).
+		const float strip_x0 = start, strip_x1 = start + 4*cell - 7*u;
+		const float strip_w = strip_x1 - strip_x0;
+		const float max_scroll = std::max(0.f, choice_count*cell - 7*u - strip_w);
+		{
+			float dx, fling;
+			bb::take_strip_scroll(dx, fling);
+			const float dt = std::min(.05f, ImGui::GetIO().DeltaTime);
+			if (dx != 0 || fling != 0) build_target = -1;
+			if (build_next) {
+				// "Show more": glide one screenful on, or back to the start at the end.
+				const int first = int(std::floor((build_scroll + 1) / cell));
+				build_target = build_scroll >= max_scroll - 1 ? 0 : first + 4;
+				build_next = false;
+			}
+			build_scroll -= dx;
+			if (fling != 0) build_fling = -fling;
+			if (build_target >= 0) {
+				const float goal = std::clamp(build_target*cell, 0.f, max_scroll);
+				build_scroll += (goal - build_scroll) * std::min(1.f, dt*12);
+				build_fling = 0;
+				if (std::fabs(goal - build_scroll) < .5f) { build_scroll = goal; build_target = -1; }
+			} else if (build_fling != 0) {
+				build_scroll += build_fling*dt;
+				build_fling *= std::exp(-dt*4.5f);
+				if (std::fabs(build_fling) < 30*u) build_fling = 0;
+			}
+			if (build_scroll <= 0 || build_scroll >= max_scroll) build_fling = 0;
+			build_scroll = std::clamp(build_scroll, 0.f, max_scroll);
 		}
+		const float row_y = dock_y + info_h;
+		// A card only takes touches on its visible part, so a half-hidden card never
+		// steals a press from the keys beside the row.
+		auto strip_card = [&](int action, float x, float w, bool active) {
+			const float vx0 = std::max(x, strip_x0), vx1 = std::min(x + w, strip_x1);
+			const bool pressed = vx1 > vx0 && bb::touch_target(action, vx0, row_y, vx1 - vx0, card_h);
+			dl->AddRectFilled(ImVec2(x,row_y), ImVec2(x+w,row_y+card_h), pressed ? pressed_bg : active ? selected_bg : card_bg, 10*u);
+			if (active || pressed)
+				dl->AddRect(ImVec2(x,row_y), ImVec2(x+w,row_y+card_h), IM_COL32(113, 189, 167, 190), 10*u, 0, 1.25f*u);
+		};
 		const ImageSet &icons = e->assets->anim_at(aoe::io::DrsId::gif_building_icons);
-		for (int i=0; i<4; ++i) {
-			if (build_page*4+i>=choice_count) break;
-			const auto &choice = building_choices[build_page*4+i];
+		for (unsigned i=0; i<choice_count; ++i) {
+			const auto &choice = building_choices[i];
 			auto need=build_requirement(choice.type,dev,player_index(),e->gv.entities,p.init.civilization(),
 				host && choice.type == ET::town_center && host->can_found_nomad_center(player_index()));
 			auto cost=p.init.cost(choice.type);
@@ -498,16 +524,34 @@ void UICache::show_mobile_hud() {
 					dl->PopClipRect();
 				}
 			}
-			const float x = start + cell*i, y = dock_y + info_h, w = cell - 7*u;
+			const float x = strip_x0 + cell*i - build_scroll, y = row_y, w = cell - 7*u;
+			if (x + w <= strip_x0 || x >= strip_x1) continue;
 			bool active = place_type == (int)choice.type;
-			button(choice.action, x, y, w, card_h, "", active);
+			dl->PushClipRect(ImVec2(strip_x0, row_y), ImVec2(strip_x1, row_y + card_h), true);
+			strip_card(choice.action, x, w, active);
 			float factor = std::min((card_h-46*u)/icon.bnds.h, (w-8*u)/icon.bnds.w);
 			image(icon, x+(w-icon.bnds.w*factor)/2, y+5*u, factor);
 			centered(x,y+name_y,w,20*u,tr(choice.name),16,ivory);
 			centered(x,y+sub_y,w,19*u,need.empty() ? price_label(cost) : need,14,
 				need.empty() && p.res.can_afford(cost) ? gold : IM_COL32(255,138,105,255));
+			dl->PopClipRect();
 		}
-		key(4,0,bb::more_buildings,build_page+1==build_pages ? tr("Trang đầu") : tr("Nhà khác"),true);
+		if (max_scroll > 0) {
+			// Arrows on an edge that hides more cards, and a thin scroll bar.
+			auto chevron = [&](float x, bool right) {
+				const float cy = row_y + card_h*.5f, h = 13*u, d = (right ? 1 : -1) * 7*u;
+				dl->AddRectFilled(ImVec2(x - 11*u, cy - 20*u), ImVec2(x + 11*u, cy + 20*u), IM_COL32(8, 8, 8, 150), 8*u);
+				dl->AddLine(ImVec2(x - d*.5f, cy - h), ImVec2(x + d*.5f, cy), ivory, 2.5f*u);
+				dl->AddLine(ImVec2(x + d*.5f, cy), ImVec2(x - d*.5f, cy + h), ivory, 2.5f*u);
+			};
+			if (build_scroll > 1) chevron(strip_x0 + 12*u, false);
+			if (build_scroll < max_scroll - 1) chevron(strip_x1 - 12*u, true);
+			const float track_y = row_y + card_h + 2*u, knob_w = strip_w * strip_w / (strip_w + max_scroll);
+			const float knob_x = strip_x0 + (strip_w - knob_w) * build_scroll / max_scroll;
+			dl->AddRectFilled(ImVec2(strip_x0, track_y), ImVec2(strip_x1, track_y + 3*u), IM_COL32(255, 255, 255, 40), 2*u);
+			dl->AddRectFilled(ImVec2(knob_x, track_y), ImVec2(knob_x + knob_w, track_y + 3*u), IM_COL32(255, 255, 255, 170), 2*u);
+		}
+		key(4,0,bb::more_buildings,build_scroll >= max_scroll - 1 ? tr("‹ Về đầu") : tr("Xem thêm ›"),true);
 		break;
 	}
 	case bb::repair:

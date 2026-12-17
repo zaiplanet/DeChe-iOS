@@ -10,6 +10,7 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - **Kéo từ lính đang chọn:** đặt ngón lên lính đã chọn rồi kéo tới đích. Một mũi tên nét đứt chỉ hướng, vòng đích đổi màu theo lệnh: xanh là đi, vàng là khai thác, đỏ là tấn công. Nhấc tay để ra lệnh; nhấc trên thanh HUD để huỷ.
 - **Hai ngón giữ yên khoảng 0,2 giây:** hiện khung chọn, hai ngón là hai góc đối diện.
 - **Chạm nhanh bằng hai ngón:** bỏ chọn tất cả.
+- **Menu xây nhà vuốt ngang:** tất cả các nhà nằm trên một hàng thẻ. Vuốt trái/phải để xem, vuốt nhanh thì hàng trôi tiếp rồi chậm dần; mép hàng có mũi tên khi còn nhà bị khuất. Nút **Xem thêm ›** trượt sang 4 nhà kế tiếp. Không còn phải bấm "Nhà khác" để lật trang. Chạm thẻ để chọn, kéo thẻ lên bản đồ để đặt nhà như trước.
 - **Hai ngón di chuyển:** kéo bản đồ; chụm hoặc mở hai ngón để thu phóng.
 - **Minimap cùng hướng với bản đồ:** minimap giờ là hình thoi xoay giống màn hình chính như bản PC. Kéo bản đồ lên thì khung trắng trên minimap cũng đi lên; trước đây minimap bị lật nên khung trắng chạy ngược hướng.
 - **Zoom sát hơn:** mức phóng to tối đa tăng từ 1,3× lên 2,2×, nên nhà và lính trên màn hình điện thoại đủ lớn để nhìn rõ và chạm trúng. Thanh HUD giữ nguyên kích thước khi zoom.
