@@ -197,6 +197,18 @@ void frame(SDL_Window *win) {
 	SDL_GetWindowSize(win, &w, &h);
 	SDL_GL_GetDrawableSize(win, &fw, &fh);
 	if (w <= 0 || h <= 0) return;
+#if defined(__APPLE__)
+	// The game is landscape only. If iOS still shows it upright, ask it to rotate.
+	if (h > w) {
+		static Uint32 last_request = 0;
+		const Uint32 now = SDL_GetTicks();
+		if (!last_request || now - last_request > 1000) {
+			last_request = now;
+			printf("[ios] window is portrait (%dx%d), requesting landscape\n", w, h);
+			request_landscape(win);
+		}
+	}
+#endif
 	static int last_w = -1, last_h = -1;
 	if (w != last_w || h != last_h) {
 		printf("[ios] window %dx%d points, %dx%d pixels\n", w, h, fw, fh);

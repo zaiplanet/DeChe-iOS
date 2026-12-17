@@ -21,6 +21,11 @@ std::vector<LanRoom> poll_lan_rooms();
 // Call first thing in main(): SDL hints, working directory, log file.
 void init();
 
+#if defined(__APPLE__)
+// Ask iOS to rotate the scene to landscape (bb_orientation.mm).
+void request_landscape(SDL_Window *window);
+#endif
+
 // Folder visible in the Files app ("On My iPhone > Đế Chế").
 const std::string &documents();
 static constexpr int max_save_slots = 12;
