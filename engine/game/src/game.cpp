@@ -8,19 +8,6 @@
 
 namespace aoe {
 
-std::map<EntityType, SfxId> spawn_sfx{
-	{EntityType::villager, SfxId::villager_spawn},
-	{EntityType::melee1, SfxId::melee_spawn},
-	{EntityType::lion, SfxId::villager_spawn},
-	{EntityType::crocodile, SfxId::villager_spawn},
-	{EntityType::bigdaddy, SfxId::melee_spawn},
-	{EntityType::big_momma, SfxId::melee_spawn},
-	{EntityType::photon_man, SfxId::melee_spawn},
-	{EntityType::emc2, SfxId::melee_spawn},
-	{EntityType::pow, SfxId::melee_spawn},
-	{EntityType::medusa, SfxId::melee_spawn},
-	{EntityType::stormbilly, SfxId::melee_spawn} };
-
 Game::Game()
 	: m(), t(), players(), entities(), entities_spawned(), entities_killed()
 	, particles(), particles_spawned()
@@ -32,6 +19,8 @@ void Game::resize(const ScenarioSettings &scn) {
 	entities.clear();
 	entities_spawned.clear();
 	entities_killed.clear();
+	entities_built.clear();
+	entities_hurt.clear();
 
 	particles.clear();
 	particles_spawned.clear();
@@ -83,10 +72,12 @@ void Game::imgtick(unsigned n) {
 	for (const Entity &e : entities) {
 		Entity &ent = const_cast<Entity&>(e);
 		if (!ent.imgtick(n)) {
-			std::optional<SfxId> sfx(ent.sfxtick());
-			if (sfx.has_value()) {
+			const bool priest = ent.type == EntityType::priest && ent.state == EntityState::attack;
+			const int sound = ent.sfxtick();
+			if (priest || sound >= 0) {
 				EngineView ev;
-				ev.play_sfx_at(sfx.value(), ent.x, ent.y);
+				if (priest) ev.play_sfx_at(SfxId::priest_attack_random, ent.x, ent.y);
+				else ev.play_dat_at(sound, ent.x, ent.y);
 			}
 		}
 	}
@@ -259,6 +250,14 @@ void Game::entity_update(const EntityView &ev) {
 	float frame = ev.subimage;
 	auto it = entities.find(v);
 	if (it != entities.end()) {
+		// Sound events: a finished building, and an attack on a unit or building
+		// (same type and owner, so a conversion or a worker changing job is not one).
+		if (it->is_constructing() && ev.state != EntityState::constructing && ev.state != EntityState::dying &&
+		    ev.state != EntityState::decaying && is_building(ev.type) && entities_built.size() < 32)
+			entities_built.emplace_back(v);
+		if (it->type == ev.type && it->playerid == ev.playerid && !it->is_constructing() && ev.type != EntityType::farm &&
+		    ev.stats.hp < it->stats.hp && entities_hurt.size() < 64)
+			entities_hurt.emplace_back(v);
 		// Position updates can arrive on every tick. A 70 ms frame spans
 		// multiple ticks, so never round the running animation to an integer.
 		if (it->state == ev.state && it->type == ev.type) {
@@ -348,10 +347,14 @@ bool GameView::try_read(Game &g, bool reset) {
 		entities = g.entities;
 		entities_spawned = g.entities_spawned;
 		entities_killed = g.entities_killed;
+		entities_built = g.entities_built;
+		entities_hurt = g.entities_hurt;
 
 		if (reset) {
 			g.entities_spawned.clear();
 			g.entities_killed.clear();
+			g.entities_built.clear();
+			g.entities_hurt.clear();
 		}
 	}
 

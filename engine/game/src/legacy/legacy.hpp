@@ -292,6 +292,9 @@ enum class DrsId {
 	sfx_gameover_victory = 50320,
 	sfx_gameover_defeat = 50321,
 	sfx_queue_error = 50303,
+	sfx_age_done = 50305,      // resdone.wav
+	sfx_research_done = 50315, // res.wav, Rise of Rome interfac
+	sfx_farm_died = 50316,     // farmdie.wav, Rise of Rome interfac
 };
 
 struct DrsBkg final {

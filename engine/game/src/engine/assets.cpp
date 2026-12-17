@@ -14,6 +14,11 @@
 #include "../legacy/strings.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+#include "../world/pc_sounds.hpp"
 
 #pragma clang diagnostic ignored "-Wmacro-redefined"
 
@@ -524,6 +529,19 @@ void Assets::load_gfx(Engine &eng, UI_TaskInfo &info) {
 	sfx(gameover_defeat);
 	sfx(queue_error);
 #undef sfx
+	// Rise of Rome's interface sounds: optional, research falls back to the age sound.
+	const std::pair<SfxId, DrsId> ui_sounds[] = {{SfxId::age_done, DrsId::sfx_age_done}, {SfxId::research_done, DrsId::sfx_research_done},
+	                                             {SfxId::research_done, DrsId::sfx_age_done}, {SfxId::farm_died, DrsId::sfx_farm_died}};
+	for (auto [id, drs] : ui_sounds) {
+		if (eng.sfx.has_sfx(id)) continue;
+		try {
+#ifdef BB_IOS
+			eng.sfx.load_sfx(id, bb_ui_wav(drs));
+#else
+			eng.sfx.load_sfx(id, drs_ui.open_wav(drs));
+#endif
+		} catch (std::exception&) {}
+	}
 }
 
 void Assets::add_gifs(gfx::ImagePacker &p, Animation &a, DrsId id) {
@@ -611,6 +629,30 @@ void Assets::load_audio(Engine &eng, UI_TaskInfo &info) {
 	sfx(priest_attack1);
 	sfx(priest_attack2);
 #undef sfx
+
+	// Every wav the PC sound table names (world/pc_sounds.hpp): kept as file bytes and
+	// decoded the first time it plays. Terrain sounds are loose files in sound/.
+	std::map<std::string, std::string> loose;
+	std::error_code ec;
+	for (const auto &f : std::filesystem::directory_iterator(path + "/sound", ec)) {
+		std::string name = f.path().filename().string();
+		std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+		loose.emplace(name, f.path().string());
+	}
+	for (unsigned i = 0; i < std::size(pc::sound_wavs); ++i) {
+		const pc::SoundWav &w = pc::sound_wavs[i];
+		const int key = pc::wav_key(i);
+		if (eng.sfx.has_wav(key)) continue;
+		try {
+			if (w.res >= 0) {
+				eng.sfx.add_wav(key, drs_sounds.open_wav((DrsId)w.res));
+			} else if (auto it = loose.find(w.file); it != loose.end()) {
+				std::ifstream in(it->second, std::ios::binary);
+				std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+				if (!data.empty()) eng.sfx.add_wav(key, std::move(data));
+			}
+		} catch (std::exception&) {}
+	}
 }
 
 void Assets::load_str(Engine &eng, UI_TaskInfo &info) {

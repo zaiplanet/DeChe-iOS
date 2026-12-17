@@ -148,6 +148,8 @@ void Audio::reset() {
 
 	taunts.clear();
 	sfx.clear();
+	wavs.clear();
+	wav_bytes.clear();
 }
 
 void Audio::play_music(const char *file, int loops) {
@@ -279,7 +281,9 @@ void Audio::play_taunt(TauntId id) {
 		return;
 	}
 
-	Mix_PlayChannel(-1, it->second.get(), 0);
+	// A free channel may still carry an earlier world sound's distance and pan.
+	int ch = Mix_PlayChannel(-1, it->second.get(), 0);
+	if (ch >= 0) Mix_SetPanning(ch, 255, 255);
 }
 
 static const std::unordered_map<std::string, TauntId> str_taunts{
@@ -413,7 +417,11 @@ void Audio::play_sfx(SfxId id, int loops, float gain, float pan) {
 		return;
 	}
 
-	Mix_Chunk *chunk = it->second.get(); // Mix_PlayChannel used to be a macro, so just in case
+	play_chunk(it->second.get(), prio, gain, pan, loops, -1);
+}
+
+// ms > 0 cuts the sound after that long.
+int Audio::play_chunk(Mix_Chunk *chunk, SfxPriority prio, float gain, float pan, int loops, int ms) {
 	int ch = Mix_GroupAvailable((int)prio);
 	if (ch == -1) {
 		switch (prio) {
@@ -431,7 +439,7 @@ void Audio::play_sfx(SfxId id, int loops, float gain, float pan) {
 		}
 	}
 	if (ch == -1)
-		return;
+		return -1;
 
 	// Distance and stereo position: the panning effect scales each side, so it also
 	// carries the volume. Full scale (255/255) removes the effect from the channel.
@@ -440,7 +448,43 @@ void Audio::play_sfx(SfxId id, int loops, float gain, float pan) {
 	const Uint8 l = (Uint8)std::lround(255 * gain * std::min(1.f, 1 - pan));
 	const Uint8 r = (Uint8)std::lround(255 * gain * std::min(1.f, 1 + pan));
 	Mix_SetPanning(ch, l, r);
-	Mix_PlayChannel(ch, chunk, loops);
+	return Mix_PlayChannelTimed(ch, chunk, loops, ms > 0 ? ms : -1);
+}
+
+void Audio::add_wav(int key, std::vector<uint8_t> &&data) {
+	std::lock_guard<std::mutex> lk(m_mix);
+	wav_bytes[key] = std::move(data);
+}
+
+int Audio::play_wav(int key, SfxPriority prio, float gain, float pan, int ms) {
+	ZoneScoped;
+	if (!enable_sound)
+		return -1;
+
+	std::lock_guard<std::mutex> lk(m_mix);
+	auto it = wavs.find(key);
+	if (it == wavs.end()) {
+		auto bytes = wav_bytes.find(key);
+		if (bytes == wav_bytes.end())
+			return -1;
+		Mix_Chunk *c = Mix_LoadWAV_RW(SDL_RWFromConstMem(bytes->second.data(), (int)bytes->second.size()), 1);
+		if (!c) {
+			wav_bytes.erase(bytes);
+			return -1;
+		}
+		it = wavs.emplace(std::piecewise_construct, std::forward_as_tuple(key), std::forward_as_tuple(c, Mix_FreeChunk)).first;
+	}
+	return play_chunk(it->second.get(), prio, gain, pan, 0, ms);
+}
+
+void Audio::fade_out(int channel, int ms) {
+	std::lock_guard<std::mutex> lk(m_mix);
+	if (channel >= 0) Mix_FadeOutChannel(channel, ms);
+}
+
+bool Audio::is_playing(int channel) {
+	std::lock_guard<std::mutex> lk(m_mix);
+	return channel >= 0 && Mix_Playing(channel);
 }
 
 }

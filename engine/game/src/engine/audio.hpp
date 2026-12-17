@@ -104,6 +104,9 @@ enum class SfxId {
 	priest_attack2,
 	queue_error,
 	invalid_select,
+	research_done,
+	age_done,
+	farm_died,
 };
 
 class Audio final {
@@ -120,6 +123,10 @@ class Audio final {
 	std::mutex m_mix;
 	std::map<TauntId, std::unique_ptr<Mix_Chunk, decltype(&Mix_FreeChunk)>> taunts;
 	std::map<SfxId, std::unique_ptr<Mix_Chunk, decltype(&Mix_FreeChunk)>> sfx;
+	// PC wavs by key: kept as file bytes, decoded the first time they play.
+	std::map<int, std::vector<uint8_t>> wav_bytes;
+	std::map<int, std::unique_ptr<Mix_Chunk, decltype(&Mix_FreeChunk)>> wavs;
+	int play_chunk(Mix_Chunk *chunk, SfxPriority prio, float gain, float pan, int loops, int ms);
 public:
 	std::map<MusicId, std::string> jukebox;
 
@@ -166,8 +173,16 @@ public:
 	std::optional<TauntId> is_taunt(const std::string&);
 
 	void load_sfx(SfxId id, const std::vector<uint8_t> &data);
+	bool has_sfx(SfxId id) const { return sfx.count(id) != 0; }
 	// gain 0..1 and pan -1 (left) .. 1 (right) apply to this play only.
 	void play_sfx(SfxId id, int loops=0, float gain=1.f, float pan=0.f);
+
+	void add_wav(int key, std::vector<uint8_t> &&data);
+	bool has_wav(int key) const { return wav_bytes.count(key) != 0; }
+	/** Play a wav added with add_wav. ms > 0 cuts it after that long. Returns the channel, or -1. */
+	int play_wav(int key, SfxPriority prio, float gain=1.f, float pan=0.f, int ms=-1);
+	void fade_out(int channel, int ms);
+	bool is_playing(int channel);
 };
 
 }

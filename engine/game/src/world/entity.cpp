@@ -12,6 +12,7 @@
 #include "entity_info.hpp"
 #include "carcass.hpp"
 #include "pc_campaign_heroes.hpp"
+#include "pc_sounds.hpp"
 
 namespace aoe {
 
@@ -884,40 +885,12 @@ const EntityImgInfo &Entity::img_info() const {
 	return entity_img_info.at(index);
 }
 
-std::optional<SfxId> Entity::sfxtick() noexcept {
-	switch (type) {
-	case EntityType::villager:
-	case EntityType::melee1:
-		switch (state) {
-		case EntityState::attack:
-			return SfxId::villager_attack_random;
-		}
-		break;
-	case EntityType::worker_wood1:
-	case EntityType::worker_wood2:
-		if (state == EntityState::attack)
-			return SfxId::worker_wood_attack;
-
-		break;
-	case EntityType::worker_gold:
-	case EntityType::worker_stone:
-		if (state == EntityState::attack)
-			return SfxId::worker_miner_attack;
-
-		break;
-	case EntityType::worker_berries:
-		if (state == EntityState::attack)
-			return SfxId::worker_berries_attack;
-		break;
-	case EntityType::priest:
-		switch (state) {
-		case EntityState::attack:
-			return SfxId::priest_attack_random;
-		}
-		break;
-	}
-
-	return std::nullopt;
+// The sound of an attack or a stroke of work, at its impact frame: the PC attack or work
+// graphic's sound (world/pc_sounds.hpp). -1 for none.
+int Entity::sfxtick() const noexcept {
+	if (state != EntityState::attack || (unsigned)type >= (unsigned)EntityType::max)
+		return -1;
+	return pc::unit_sounds[(unsigned)type].attack;
 }
 
 bool Entity::in_range(const Entity &e, bool allied) const noexcept {

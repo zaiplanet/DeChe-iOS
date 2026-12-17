@@ -25,4 +25,8 @@ void EngineView::play_sfx_at(SfxId id, float x, float y) {
 	eng->play_sfx_at(id, x, y);
 }
 
+void EngineView::play_dat_at(int sound, float x, float y) {
+	eng->play_dat_at(sound, x, y);
+}
+
 }

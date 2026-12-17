@@ -30,7 +30,6 @@
 
 namespace aoe {
 
-extern std::map<EntityType, SfxId> spawn_sfx;
 
 class PlayerAchievements final {
 public:
@@ -328,6 +327,8 @@ class Game final {
 	std::set<Entity> entities;
 	std::set<IdPoolRef> entities_spawned;
 	std::vector<EntityView> entities_killed;
+	std::vector<EntityView> entities_built; // construction finished
+	std::vector<EntityView> entities_hurt;  // lost hit points
 	// no IdPool as we have no control over IdPoolRefs: the server does
 	std::set<Particle> particles;
 	std::set<IdPoolRef> particles_spawned;
@@ -381,6 +382,8 @@ public:
 	std::set<Entity> entities;
 	std::set<IdPoolRef> entities_spawned;
 	std::vector<EntityView> entities_killed;
+	std::vector<EntityView> entities_built; // construction finished
+	std::vector<EntityView> entities_hurt;  // lost hit points
 	std::set<Particle> particles;
 	std::set<IdPoolRef> particles_spawned;
 	std::vector<PlayerView> players;

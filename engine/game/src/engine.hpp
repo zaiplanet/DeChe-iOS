@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include "localization.hpp"
 #include "net/net.hpp"
 
@@ -281,6 +282,14 @@ private:
 	// Plays a world sound at tile (x, y): full volume on screen, fading out within half a
 	// screen past the edge, silent beyond, and panned by where it is on screen.
 	void play_sfx_at(SfxId id, float x, float y);
+	// PC sounds (empires.dat ids, see world/pc_sounds.hpp): one of the sound's wavs, picked
+	// by its percentages as the PC does; the same sound is not restarted within 70 ms.
+	int play_dat(int sound, SfxPriority prio=SfxPriority::high, float gain=1.f, float pan=0.f, int ms=-1);
+	void play_dat_at(int sound, float x, float y, SfxPriority prio=SfxPriority::medium);
+private:
+	// gain and pan of a world sound at tile (x, y); false when it is too far to hear
+	bool sound_place(float x, float y, float &gain, float &pan);
+	std::array<std::atomic<uint32_t>, 256> dat_last{};
 public:
 	void push_error(const char *func, const std::string &msg);
 	void push_error(const std::string &msg);
@@ -321,6 +330,7 @@ public:
 	void goto_menu(MenuState ms);
 	void play_sfx(SfxId id, int loops=0);
 	void play_sfx_at(SfxId id, float x, float y);
+	void play_dat_at(int sound, float x, float y);
 };
 
 }

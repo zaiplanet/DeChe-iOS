@@ -280,7 +280,7 @@ public:
 	/** ensure specified type can be trained at this entity. */
 	bool task_train_unit(EntityType) noexcept;
 
-	std::optional<SfxId> sfxtick() noexcept;
+	int sfxtick() const noexcept;
 	const EntityBldInfo &bld_info() const;
 	const EntityImgInfo &img_info() const;
 

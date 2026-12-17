@@ -38,6 +38,14 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 
 ### Âm thanh
 - Tiếng làm việc, đánh nhau, sinh lính và nhà sập giờ nghe theo vị trí: to bình thường khi ở trong màn hình, nhỏ dần khi ra ngoài mép và tắt hẳn khi cách mép quá nửa màn hình. Tiếng cũng lệch sang loa trái hoặc phải theo chỗ phát ra. Trước đây mọi tiếng trên toàn bản đồ đều phát to như nhau.
+- **Đủ bộ tiếng của bản PC**, lấy theo bảng âm thanh trong `empires.dat` (Rise of Rome). Trước đây mọi nhà dùng chung tiếng nhà lính và lính nào cũng nói giọng dân.
+  - **Khi chọn:** mỗi loại nhà và lính có tiếng riêng, như nhà ở, kho, chợ, đền, tháp, kỳ quan, lính bộ, kỵ binh, voi, lạc đà, xe bắn đá và thuyền.
+  - **Khi ra lệnh:** dân trả lời đúng theo việc được giao (chặt cây, đào mỏ, hái quả, săn, làm ruộng, xây, sửa nhà). Lính dùng tiếng nhận lệnh và tiếng đi của loại mình. Đặt móng nhà có tiếng của thợ xây.
+  - **Khi đánh và làm việc:** tiếng kiếm, cung, ná, xe bắn đá, nỏ lớn, voi, sư tử, cá sấu, thuyền lửa; tiếng búa, rìu, cuốc, hái quả, làm ruộng, săn. Phát đúng lúc đòn đánh trúng.
+  - **Khi chết:** tiếng ngựa, voi, lạc đà, xe ngựa, thuyền chìm, máy bắn vỡ, nhà sập.
+  - **Báo tin:** lính vừa ra (của mình), nhà xây xong, nghiên cứu xong, lên đời, ruộng hết lương thực và tiếng báo bị tấn công (nhiều nhất 20 giây một lần, như PC).
+- **Âm thanh nền theo địa hình**, giống `handle_terrain_sound` của PC: cứ 20 giây, loại đất chiếm nhiều nhất trên màn hình (cỏ, nước, sa mạc hoặc rừng) phát một đoạn gió, chim, sóng hay tiếng rừng, dài 6 giây rồi nhỏ dần. Nhạc nền trong trận vẫn phát như cũ.
+- Tiếng chỉ được giải mã lần đầu khi phát, nên app không tốn thêm nhiều RAM.
 ### Cài đặt
 - Thêm **Cài đặt → Hình & âm thanh → Cỡ chữ HUD trong trận**, gồm 5 mức từ 85% đến 145%. Lựa chọn được lưu lại.
 

@@ -370,6 +370,14 @@ private:
 	std::vector<Marker> markers;
 	void add_marker(float tx, float ty, MarkerKind kind, IdPoolRef target = invalid_ref);
 	void show_markers();
+	// PC sounds for game events, and the terrain ambience (hud.cpp).
+	void play_events();
+	void ambience();
+	unsigned sound_match = ~0u;
+	uint32_t sound_since = 0, attack_alert = 0, ambient_next = 0, ambient_start = 0;
+	int ambient_ch = -1;
+	uint8_t heard_age = 0;
+	TechMask heard_techs{};
 	// Rally points: a building's flag, where its newly trained units walk to.
 	struct Rally { float x, y; IdPoolRef target; };
 	std::map<IdPoolRef, Rally> rally;

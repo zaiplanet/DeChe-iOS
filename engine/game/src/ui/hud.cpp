@@ -5,6 +5,11 @@
 #include "../legacy/legacy.hpp"
 
 #include <minmax.hpp>
+#include "../world/pc_sounds.hpp"
+#include "bb_ios.h"
+
+#include <SDL2/SDL_timer.h>
+#include <set>
 
 #include <tracy/Tracy.hpp>
 
@@ -36,6 +41,107 @@ void UICache::play_sfx(SfxId id, int loops) {
 	e->sfx.play_sfx(id, loops);
 }
 
+// What the PC plays as the game goes: the owner hears a unit made, a building finished,
+// research and ages done, a farm run out, and (at most every 20 s) the attack warning.
+// Deaths are heard by anyone near the camera.
+void UICache::play_events() {
+	const unsigned me = player_index();
+	const uint32_t now = SDL_GetTicks();
+#ifdef BB_IOS
+	const unsigned match = bb::match_serial();
+#else
+	const unsigned match = 0;
+#endif
+	if (match != sound_match) {  // a new or loaded match
+		sound_match = match;
+		sound_since = now;
+		heard_age = 0;
+		attack_alert = now;
+		ambient_next = now + 4000;
+	}
+	// The match's own age and techs arrive with its first HUD updates: take them silently.
+	const bool settling = now - sound_since < 3000;
+
+	for (IdPoolRef ref : e->gv.entities_spawned) {
+		const Entity *ent = e->gv.try_get(ref);
+		if (ent && ent->playerid == me)
+			e->play_dat(pc::sounds_of(ent->type).created, SfxPriority::medium);
+	}
+	e->gv.entities_spawned.clear();
+
+	for (const EntityView &ev : e->gv.entities_killed) {
+		if (ev.type == EntityType::farm && ev.playerid == me) {
+			e->sfx.play_sfx(SfxId::farm_died);
+			continue;
+		}
+		const int sound = pc::sounds_of(ev.type).dying;
+		if (sound >= 0) e->play_dat_at(sound, ev.x, ev.y);
+		else if (is_building(ev.type)) e->play_sfx_at(SfxId::bld_die_random, ev.x, ev.y);
+	}
+	e->gv.entities_killed.clear();
+
+	for (const EntityView &ev : e->gv.entities_built)
+		if (ev.playerid == me) e->play_dat(pc::sounds_of(ev.type).built);
+	e->gv.entities_built.clear();
+
+	for (const EntityView &ev : e->gv.entities_hurt) {
+		if (ev.playerid != me || now - attack_alert < 20000) continue;
+		attack_alert = now;
+		e->play_dat(pc::sound::attack_warning);
+	}
+	e->gv.entities_hurt.clear();
+
+	if (me < e->gv.hud.ages.size()) {
+		const uint8_t age = e->gv.hud.ages[me];
+		const TechMask techs = e->gv.hud.techs[me];
+		const bool more = (techs.lo & ~heard_techs.lo) || (techs.hi & ~heard_techs.hi);
+		if (settling || !heard_age) {}
+		else if (age > heard_age) e->sfx.play_sfx(SfxId::age_done);
+		else if (more) e->sfx.play_sfx(SfxId::research_done);
+		heard_age = age;
+		heard_techs = techs;
+	}
+}
+
+// TRIBE_Screen_Game::handle_terrain_sound: every 20 s the kind of ground most seen on
+// screen (grass, water, desert, or forest where trees stand) plays one of its sounds,
+// cut after 6 s. Here it fades out over the last second.
+void UICache::ambience() {
+	const uint32_t now = SDL_GetTicks();
+	if (ambient_ch >= 0 && now - ambient_start > 5000) {
+		e->sfx.fade_out(ambient_ch, 1000);
+		ambient_ch = -1;
+	}
+	if ((int32_t)(now - ambient_next) < 0 || !e->client || !e->client->is_running())
+		return;
+	ambient_next = now + 20000;
+
+	Terrain &map = e->gv.t;
+	if (!map.w || !map.h) return;
+	std::set<std::pair<int, int>> trees;
+	for (const Entity &ent : e->gv.entities)
+		if (is_tree(ent.type)) trees.emplace(int(ent.x), int(ent.y));
+
+	enum { grass, water, desert, forest, kinds };
+	unsigned seen[kinds]{};
+	const ImVec2 size = ImGui::GetIO().DisplaySize;
+	for (int j = 1; j < 10; ++j)
+		for (int i = 1; i < 16; ++i) {
+			int tx, ty;
+			if (!tile_at(size.x * i / 16, size.y * j / 10, tx, ty) || fog_at(tx, ty) == 0) continue;
+			if (trees.count({tx, ty})) { ++seen[forest]; continue; }
+			const TileType t = Terrain::tile_type(map.tile_at(tx, ty));
+			++seen[is_water(t) ? water : t == TileType::desert ? desert : grass];
+		}
+	int best = -1;
+	for (int k = 0; k < kinds; ++k)
+		if (seen[k] && (best < 0 || seen[k] > seen[best])) best = k;
+	if (best < 0) return;
+	const int16_t sound[kinds] = {pc::sound::terrain_grass, pc::sound::terrain_water, pc::sound::terrain_desert, pc::sound::terrain_forest};
+	ambient_ch = e->play_dat(sound[best], SfxPriority::low, .8f, 0.f, 6000);
+	ambient_start = now;
+}
+
 void UICache::idle_game() {
 	ZoneScoped;
 
@@ -59,39 +165,8 @@ void UICache::idle_game() {
 
 	bkg = ImGui::GetBackgroundDrawList();
 
-	auto &spawned = e->gv.entities_spawned;
-
-	for (IdPoolRef ref : spawned) {
-		auto it = e->gv.entities.find(ref);
-		if (it == e->gv.entities.end())
-			continue;
-
-		const Entity &ent = *it;
-		auto sfx = spawn_sfx.find(ent.type);
-		if (sfx == spawn_sfx.end())
-			LOGF(stderr, "%s: unknown spawn sfx for entity %u\n", __func__, (unsigned)ent.type);
-		else
-			e->play_sfx_at(sfx->second, ent.x, ent.y);
-	}
-
-	spawned.clear();
-
-	auto &killed = e->gv.entities_killed;
-
-	for (const EntityView &ev : killed) {
-		if (is_building(ev.type)) {
-			e->play_sfx_at(SfxId::bld_die_random, ev.x, ev.y);
-			continue;
-		}
-
-		switch (ev.type) {
-		default:
-			e->play_sfx_at(SfxId::villager_die_random, ev.x, ev.y);
-			break;
-		}
-	}
-
-	killed.clear();
+	play_events();
+	ambience();
 
 	for (unsigned pos : e->gv.players_died) {
 		PlayerView &pv = e->gv.players[pos];

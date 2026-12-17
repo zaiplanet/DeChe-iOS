@@ -9,6 +9,7 @@
 // TODO reorder includes
 #include "../legacy/legacy.hpp"
 #include "engine/audio.hpp"
+#include "world/pc_sounds.hpp"
 #include "engine/sdl.hpp"
 
 #include "ui/fullscreenmenu.hpp"
@@ -806,16 +807,54 @@ void Engine::set_background(io::DrsId id) {
 	SetBackground(r, vbo);
 }
 
-void Engine::play_sfx_at(SfxId id, float x, float y) {
+bool Engine::sound_place(float x, float y, float &gain, float &pan) {
 	const ImVec2 view = ImGui::GetIO().DisplaySize;
-	if (view.x <= 0 || view.y <= 0) return;
+	if (view.x <= 0 || view.y <= 0) return false;
 	const ImVec2 p = tilepos(x, y);
 	const float hx = view.x * .5f, hy = view.y * .5f;
 	const float nx = (p.x - cam_x) / hx, ny = (p.y - cam_y) / hy;
 	const float d = std::max(std::fabs(nx), std::fabs(ny));  // 1 = screen edge
-	if (d >= 2) return;
-	const float gain = d <= 1 ? 1.f : 2 - d;
-	sfx.play_sfx(id, 0, gain * gain, std::clamp(nx, -1.f, 1.f) * .6f);
+	if (d >= 2) return false;
+	gain = d <= 1 ? 1.f : 2 - d;
+	gain *= gain;
+	pan = std::clamp(nx, -1.f, 1.f) * .6f;
+	return true;
+}
+
+void Engine::play_sfx_at(SfxId id, float x, float y) {
+	float gain, pan;
+	if (sound_place(x, y, gain, pan))
+		sfx.play_sfx(id, 0, gain, pan);
+}
+
+int Engine::play_dat(int sound, SfxPriority prio, float gain, float pan, int ms) {
+	if (sound < 0 || sound >= (int)dat_last.size()) return -1;
+	const pc::DatSound *def = nullptr;
+	for (const pc::DatSound &d : pc::dat_sounds)
+		if (d.id == sound) { def = &d; break; }
+	if (!def) return -1;
+
+	const uint32_t now = SDL_GetTicks();
+	uint32_t last = dat_last[sound].load();
+	if (last && now - last < 70) return -1;
+	dat_last[sound] = now ? now : 1;
+
+	// RGE_Sound::play: a draw of 0..100 loses each wav's percent in turn; the wav that
+	// takes it to 0 plays. If the percents add up to less than 100, it may play nothing.
+	int draw = rand() % 101;
+	for (unsigned i = def->first; i < def->first + def->count; ++i) {
+		const pc::SoundWav &w = pc::sound_wavs[i];
+		draw -= w.percent;
+		if (draw <= 0)
+			return sfx.play_wav(pc::wav_key(i), prio, gain, pan, ms);
+	}
+	return -1;
+}
+
+void Engine::play_dat_at(int sound, float x, float y, SfxPriority prio) {
+	float gain, pan;
+	if (sound >= 0 && sound_place(x, y, gain, pan))
+		play_dat(sound, prio, gain, pan);
 }
 
 ImVec2 Engine::tilepos(float x, float y, float left, float top, int h) {

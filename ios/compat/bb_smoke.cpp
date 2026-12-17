@@ -6,6 +6,7 @@
 #include <imgui_internal.h>
 #include "../../engine/game/src/engine.hpp"
 #include "../../engine/game/src/world/pc_rules.hpp"
+#include "../../engine/game/src/world/pc_sounds.hpp"
 #define MINIZ_HEADER_FILE_ONLY
 #include <miniz.c>
 #include <cstdlib>
@@ -176,6 +177,14 @@ public:
 	}
 	static void checkMatch() {
 		if (!Mix_PlayingMusic() || Mix_VolumeMusic(-1)<=0) throw std::runtime_error("Match soundtrack did not start");
+		// PC sounds: base and Rise of Rome wavs from the archives, and the loose terrain files.
+		unsigned drs_wavs = 0, loose_wavs = 0;
+		for (unsigned i = 0; i < std::size(pc::sound_wavs); ++i)
+			if (eng->sfx.has_wav(pc::wav_key(i))) ++(pc::sound_wavs[i].res >= 0 ? drs_wavs : loose_wavs);
+		if (!eng->sfx.has_wav(5037) || !eng->sfx.has_wav(5263) || loose_wavs < 15)
+			throw std::runtime_error("PC sounds missing");
+		printf("[smoke] PC sounds: %u archive wavs, %u terrain files, warning channel %d\n", drs_wavs, loose_wavs,
+		       eng->play_dat(pc::sound::attack_warning));
 		auto *server = dynamic_cast<Server *>(eng->server.get());
 		if (eng->cfg.pace != 1 || !server || server->match_speed() != 1.0)
 			throw std::runtime_error("Match must default to 1x");

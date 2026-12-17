@@ -10,6 +10,7 @@
 #include "mobile-choices.hpp"
 #include "../world/repair.hpp"
 #include "../world/campaign_identity.hpp"
+#include "../world/pc_sounds.hpp"
 #include "../world/techtree.hpp"
 #endif
 
@@ -294,18 +295,25 @@ void UICache::select_at(float mx, float my, bool select_area) {
 	Entity *ent = e->gv.try_get(ref);
 	assert(ent);
 
-	SfxId sfx = SfxId::ui_click;
+	// The PC selection sound of the object, only for what we control.
+	if (ent && player_index() == ent->playerid)
+		e->play_dat(pc::sounds_of(ent->type).select);
+}
 
-	if (ent) {
-		if (ent->type == EntityType::town_center) sfx = SfxId::towncenter;
-		else if (is_building(ent->type)) sfx = SfxId::barracks;
-		else if (ent->type == EntityType::priest) sfx = SfxId::priest;
-		else if (is_worker(ent->type) || is_soldier(ent->type)) sfx = SfxId::villager_random;
+// The PC acknowledges an order with the command sound of what the unit becomes for that
+// target (a villager on a tree speaks as the lumberjack), else with its own.
+static int order_sound(const Entity &u, const Entity *t, unsigned me) {
+	if (t && is_worker(u.type)) {
+		if (is_tree(t->type)) return pc::sound::wood;
+		if (t->type == EntityType::gold || t->type == EntityType::stone) return pc::sound::mine;
+		if (t->type == EntityType::berries) return pc::sound::forage;
+		if (t->type == EntityType::farm) return pc::sound::farm;
+		if (t->type == EntityType::fish) return pc::sound::fish;
+		if (is_huntable(t->type) || is_carcass(t->type)) return pc::sound::hunt;
+		if (t->playerid == me && is_building(t->type))
+			return t->is_constructing() ? pc::sound::build : t->stats.hp < t->stats.maxhp ? pc::sound::repair : pc::sounds_of(u.type).command;
 	}
-
-	// only play if valid and we can control the entity
-	if (sfx != SfxId::ui_click && player_index() == ent->playerid)
-		e->sfx.play_sfx(sfx);
+	return pc::sounds_of(u.type).command;
 }
 
 bool UICache::notify(const char *message, bool ok) {
@@ -857,7 +865,7 @@ void UICache::place_building(float mx, float my) {
 		return;
 	}
 
-	e->sfx.play_sfx(SfxId::hud_click);
+	e->play_dat(pc::sound::build);  // the Builder's command sound, as on the PC
 	notify(tr("Đã giao việc xây dựng"), true);
 	mobile_panel = 0;
 	place_type = -1;
@@ -932,11 +940,7 @@ void UICache::command_at(float mx, float my) {
 					e->client->entity_infer(ent->ref, t);
 					if (!played) {
 						played = true;
-						if (ent->type == EntityType::priest) e->sfx.play_sfx(SfxId::priest_attack_random);
-						else if (tgt && is_tree(tgt->type)) e->sfx.play_sfx(SfxId::worker_wood_attack);
-						else if (tgt && (tgt->type == EntityType::gold || tgt->type == EntityType::stone)) e->sfx.play_sfx(SfxId::worker_miner_attack);
-						else if (tgt && (tgt->type == EntityType::berries || tgt->type == EntityType::farm)) e->sfx.play_sfx(SfxId::worker_berries_attack);
-						else e->sfx.play_sfx(SfxId::villager_attack_random);
+						e->play_dat(order_sound(*ent, tgt, player_index()));
 					}
 				}
 			}
@@ -947,16 +951,16 @@ void UICache::command_at(float mx, float my) {
 
 	// Actual accessibility is still decided by the simulation.
 	if (!has_tile) return;
-	bool moved = false;
+	int move_sound = -2;  // the first unit's
 	for (IdPoolRef ref : selected) {
 		const Entity *unit = e->gv.try_get(ref);
 		if (unit && unit->is_alive() && !unit->is_garrisoned() && unit->playerid == player_index() && !unit->is_building()) {
 			e->client->entity_move(ref, x, y);
-			moved = true;
+			if (move_sound == -2) move_sound = pc::sounds_of(unit->type).move;
 		}
 	}
-	if (moved) {
-		e->sfx.play_sfx(SfxId::villager_random);
+	if (move_sound != -2) {
+		e->play_dat(move_sound);
 #ifdef BB_IOS
 		add_marker(float(x), float(y), MarkerKind::move);
 #endif
