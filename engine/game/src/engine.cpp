@@ -806,6 +806,18 @@ void Engine::set_background(io::DrsId id) {
 	SetBackground(r, vbo);
 }
 
+void Engine::play_sfx_at(SfxId id, float x, float y) {
+	const ImVec2 view = ImGui::GetIO().DisplaySize;
+	if (view.x <= 0 || view.y <= 0) return;
+	const ImVec2 p = tilepos(x, y);
+	const float hx = view.x * .5f, hy = view.y * .5f;
+	const float nx = (p.x - cam_x) / hx, ny = (p.y - cam_y) / hy;
+	const float d = std::max(std::fabs(nx), std::fabs(ny));  // 1 = screen edge
+	if (d >= 2) return;
+	const float gain = d <= 1 ? 1.f : 2 - d;
+	sfx.play_sfx(id, 0, gain * gain, std::clamp(nx, -1.f, 1.f) * .6f);
+}
+
 ImVec2 Engine::tilepos(float x, float y, float left, float top, int h) {
 	float x0 = left + tw / 2 * y + tw / 2 * x;
 	float y0 = top  - th / 2 * y + th / 2 * x - th / 2 * h;

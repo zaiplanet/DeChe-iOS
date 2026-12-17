@@ -71,7 +71,7 @@ void UICache::idle_game() {
 		if (sfx == spawn_sfx.end())
 			LOGF(stderr, "%s: unknown spawn sfx for entity %u\n", __func__, (unsigned)ent.type);
 		else
-			play_sfx(sfx->second);
+			e->play_sfx_at(sfx->second, ent.x, ent.y);
 	}
 
 	spawned.clear();
@@ -79,15 +79,14 @@ void UICache::idle_game() {
 	auto &killed = e->gv.entities_killed;
 
 	for (const EntityView &ev : killed) {
-		// TODO filter if out of camera range
 		if (is_building(ev.type)) {
-			play_sfx(SfxId::bld_die_random);
+			e->play_sfx_at(SfxId::bld_die_random, ev.x, ev.y);
 			continue;
 		}
 
 		switch (ev.type) {
 		default:
-			play_sfx(SfxId::villager_die_random);
+			e->play_sfx_at(SfxId::villager_die_random, ev.x, ev.y);
 			break;
 		}
 	}

@@ -372,7 +372,7 @@ void Audio::load_sfx(SfxId id, const std::vector<uint8_t> &data) {
 	this->sfx.emplace(std::piecewise_construct, std::forward_as_tuple(id), std::forward_as_tuple(sfx.release(), Mix_FreeChunk));
 }
 
-void Audio::play_sfx(SfxId id, int loops) {
+void Audio::play_sfx(SfxId id, int loops, float gain, float pan) {
 	ZoneScoped;
 
 	if (!enable_sound)
@@ -415,31 +415,32 @@ void Audio::play_sfx(SfxId id, int loops) {
 
 	Mix_Chunk *chunk = it->second.get(); // Mix_PlayChannel used to be a macro, so just in case
 	int ch = Mix_GroupAvailable((int)prio);
-	if (ch != -1) {
-		Mix_PlayChannel(ch, chunk, loops);
-		return;
-	}
-
-	switch (prio) {
-	case SfxPriority::high:
-		ch = Mix_GroupNewer((int)prio);
-		//fprintf(stderr, "%s: too many simultaneous sound effects. reusing channel %d\n", __func__, ch);
-		Mix_PlayChannel(ch, chunk, loops);
-		break;
-	case SfxPriority::medium:
-		// check if there's a low priority channel available
-		ch = Mix_GroupAvailable((int)SfxPriority::low);
-		if (ch == -1) {
+	if (ch == -1) {
+		switch (prio) {
+		case SfxPriority::high:
 			ch = Mix_GroupNewer((int)prio);
-			//fprintf(stderr, "%s: too many simultaneous sound effects. reusing channel %d\n", __func__, ch);
+			break;
+		case SfxPriority::medium:
+			// check if there's a low priority channel available
+			ch = Mix_GroupAvailable((int)SfxPriority::low);
+			if (ch == -1)
+				ch = Mix_GroupNewer((int)prio);
+			break;
+		default:
+			break;
 		}
-		Mix_PlayChannel(ch, chunk, loops);
-		break;
-	default:
-		//fprintf(stderr, "%s: failed to play sfx: %s\n", __func__, Mix_GetError());
-		//fprintf(stderr, "%s: currently playing: %d\n", __func__, Mix_Playing(-1));
-		break;
 	}
+	if (ch == -1)
+		return;
+
+	// Distance and stereo position: the panning effect scales each side, so it also
+	// carries the volume. Full scale (255/255) removes the effect from the channel.
+	gain = std::clamp(gain, 0.f, 1.f);
+	pan = std::clamp(pan, -1.f, 1.f);
+	const Uint8 l = (Uint8)std::lround(255 * gain * std::min(1.f, 1 - pan));
+	const Uint8 r = (Uint8)std::lround(255 * gain * std::min(1.f, 1 + pan));
+	Mix_SetPanning(ch, l, r);
+	Mix_PlayChannel(ch, chunk, loops);
 }
 
 }

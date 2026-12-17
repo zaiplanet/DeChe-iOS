@@ -278,6 +278,9 @@ private:
 	bool capture_keys() const noexcept;
 
 	ImVec2 tilepos(float x, float y, float left=0, float top=0, int h=0);
+	// Plays a world sound at tile (x, y): full volume on screen, fading out within half a
+	// screen past the edge, silent beyond, and panned by where it is on screen.
+	void play_sfx_at(SfxId id, float x, float y);
 public:
 	void push_error(const char *func, const std::string &msg);
 	void push_error(const std::string &msg);
@@ -317,6 +320,7 @@ public:
 	void trigger_async_flags(EngineAsyncTask t);
 	void goto_menu(MenuState ms);
 	void play_sfx(SfxId id, int loops=0);
+	void play_sfx_at(SfxId id, float x, float y);
 };
 
 }

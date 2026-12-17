@@ -21,4 +21,8 @@ void EngineView::play_sfx(SfxId id, int loops) {
 	eng->sfx.play_sfx(id, loops);
 }
 
+void EngineView::play_sfx_at(SfxId id, float x, float y) {
+	eng->play_sfx_at(id, x, y);
+}
+
 }

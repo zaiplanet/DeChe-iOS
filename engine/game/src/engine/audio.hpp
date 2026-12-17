@@ -166,7 +166,8 @@ public:
 	std::optional<TauntId> is_taunt(const std::string&);
 
 	void load_sfx(SfxId id, const std::vector<uint8_t> &data);
-	void play_sfx(SfxId id, int loops=0);
+	// gain 0..1 and pan -1 (left) .. 1 (right) apply to this play only.
+	void play_sfx(SfxId id, int loops=0, float gain=1.f, float pan=0.f);
 };
 
 }

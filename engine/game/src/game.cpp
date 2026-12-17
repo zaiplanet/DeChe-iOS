@@ -86,7 +86,7 @@ void Game::imgtick(unsigned n) {
 			std::optional<SfxId> sfx(ent.sfxtick());
 			if (sfx.has_value()) {
 				EngineView ev;
-				ev.play_sfx(sfx.value());
+				ev.play_sfx_at(sfx.value(), ent.x, ent.y);
 			}
 		}
 	}

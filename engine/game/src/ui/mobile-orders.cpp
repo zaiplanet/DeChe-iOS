@@ -184,13 +184,11 @@ void UICache::show_markers() {
 		if (age >= life) { it = markers.erase(it); continue; }
 		const float k = float(age) / life;
 		float x = m.x, y = m.y;
-		float radius = 14 * s;
 		if (m.target != invalid_ref) {
 			const Entity *t = e->gv.try_get(m.target);
 			if (t) {
 				const ImVec2 p = is_building(t->type) || is_resource(t->type) ? ImVec2(t->x, t->y) : smooth_pos(*t);
 				x = p.x; y = p.y;
-				radius = std::max(14.f, entity_info.at((unsigned)t->type).size * 16.f) * s;
 			}
 		}
 		const uint8_t h = e->gv.t.h_at(int(x), int(y));
@@ -217,11 +215,28 @@ void UICache::show_markers() {
 		}
 		case MarkerKind::attack:
 		case MarkerKind::work: {
-			const ImU32 col = m.kind == MarkerKind::attack ? IM_COL32(255, 86, 70, 255) : IM_COL32(255, 214, 92, 255);
-			// Two quick pulses around the target, as the PC flashes the target's outline.
-			const float pulse = std::fmod(k * 2, 1.f);
-			iso_ring(dl, c, radius * (1.05f + .35f * pulse), with_alpha(col, 1 - pulse), 2.4f * s);
-			iso_ring(dl, c, radius, with_alpha(col, 1 - k), 1.6f * s);
+			// Like the PC, which flashes the object that was ordered on: blink the target's
+			// own footprint (the shape of the selection outline) three times, no ring.
+			const Entity *t = m.target != invalid_ref ? e->gv.try_get(m.target) : nullptr;
+			if (!t || std::fmod(k * 3, 1.f) > .55f) break;
+			const ImU32 col = m.kind == MarkerKind::attack ? IM_COL32(255, 86, 70, 235) : IM_COL32(255, 214, 92, 235);
+			const float size = entity_info.at((unsigned)t->type).size;
+			const float fx = x + 1, fy = y;
+			ImVec2 l, b, r, tp;
+			if (is_building(t->type)) {
+				ImVec2 cc = e->tilepos(fx, fy, left, top, h);
+				if (int(size) % 2 == 0) cc.x -= e->tw * .5f;
+				const float hw = size * e->tw * .5f, hh = size * e->th * .5f;
+				l = ImVec2(cc.x - hw, cc.y); b = ImVec2(cc.x, cc.y + hh);
+				r = ImVec2(cc.x + hw, cc.y); tp = ImVec2(cc.x, cc.y - hh);
+			} else {
+				l = e->tilepos(fx, fy, left - 2 * size, top, h);
+				b = e->tilepos(fx, fy, left, top + size, h);
+				r = e->tilepos(fx, fy, left + 2 * size, top, h);
+				tp = e->tilepos(fx, fy, left, top - size, h);
+			}
+			const ImVec2 pts[4] = {l, b, r, tp};
+			dl->AddPolyline(pts, 4, col, ImDrawFlags_Closed, 2.f);
 			break;
 		}
 		case MarkerKind::rally:
