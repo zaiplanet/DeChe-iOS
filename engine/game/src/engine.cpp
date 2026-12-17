@@ -1,4 +1,7 @@
 #include "localization.hpp"
+#ifndef BB_APP_VERSION
+#define BB_APP_VERSION "dev"
+#endif
 // NOTE this header must be included before any OpenGL headers
 #include "engine/gfx.hpp"
 #include "engine.hpp"
@@ -1516,7 +1519,7 @@ void Engine::eventloop(SDL &sdl, gfx::GLprogram &prog, GLuint vao) {
 		display(prog, vao);
 #ifdef BB_IOS
 		if (!capture_keys()) {
-			const char *credit = "Age of Empires © Microsoft / Ensemble Studios    ·    iOS © iOSVN    ·    zaiplanet build";
+			const char *credit = "Age of Empires © Microsoft / Ensemble Studios    ·    iOS © iOSVN    ·    zaiplanet v" BB_APP_VERSION;
 			ImFont *font = ImGui::GetFont();
 			float size = 12.0f;
 			ImVec2 text = font->CalcTextSizeA(size, 1e9f, 0, credit);

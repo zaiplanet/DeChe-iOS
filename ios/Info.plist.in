@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>vi</string>
 	<key>CFBundleDisplayName</key>
-	<string>Đế Chế Rebuild 1</string>
+	<string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© iOSVN · bản sửa đổi zaiplanet</string>
 	<key>CFBundleExecutable</key>
