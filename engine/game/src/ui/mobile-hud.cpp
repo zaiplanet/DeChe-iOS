@@ -220,7 +220,8 @@ void UICache::show_mobile_hud() {
 		dl->AddRect(ImVec2(inset+mini+6*u, dock_y+4*u), ImVec2(W-inset+5*u, H-6*u), IM_COL32(150, 124, 82, 140), 13*u, 0, u);
 	}
 
-	// The minimap uses map axes, independent of camera zoom and elevation.
+	// The minimap is a diamond turned like the main view (as on the PC), so dragging
+	// the map up moves the camera frame up here too. Independent of zoom and elevation.
 	// Collapsed, it floats over the map's bottom-left corner.
 	const float side = expanded ? std::min(502*u, W-2*inset-242*u) : mini;
 	const float my = expanded ? top_h+18*u : collapsed ? H-mini-10*u : dock_y+7*u;
@@ -236,9 +237,12 @@ void UICache::show_mobile_hud() {
 	if (map.w > 1 && map.h > 1) {
 		bb::map_target(mx, my, side, side);
 		surface(ImVec2(mx-3*u, my-3*u), ImVec2(mx+side+3*u, my+side+3*u), 7*u, panel);
-		dl->AddRectFilled(ImVec2(mx,my), ImVec2(mx+side,my+side), IM_COL32(60,78,45,255));
-		float sx = side/(map.w-1), sy = side/(map.h-1);
+		dl->AddRectFilled(ImVec2(mx,my), ImVec2(mx+side,my+side), IM_COL32(14,13,11,255));
+		const float mw = float(map.w-1), mh = float(map.h-1), span = mw + mh;
+		// Tile (x, y) -> minimap point; the same turn as Engine::tilepos.
+		auto mp = [&](float x, float y) { return ImVec2(mx + side*(x+y)/span, my + side*(x-y+mh)/span); };
 		dl->PushClipRect(ImVec2(mx,my), ImVec2(mx+side,my+side),true);
+		dl->AddQuadFilled(mp(0,0), mp(mw,0), mp(mw,mh), mp(0,mh), IM_COL32(60,78,45,255));
 		// Batch runs of the same terrain to stay within the GLES draw list on large maps.
 		auto terrain_color = [&](unsigned x, unsigned y) -> ImU32 {
 			uint8_t vis = fog_at(int(x), int(y));
@@ -259,7 +263,7 @@ void UICache::show_mobile_hud() {
 				ImU32 color = terrain_color(x,y);
 				unsigned end = x+step;
 				while (end<map.w && terrain_color(end,y)==color) end+=step;
-				if (color) dl->AddRectFilled(ImVec2(mx+x*sx,my+y*sy), ImVec2(mx+end*sx,my+(y+step)*sy),color);
+				if (color) dl->AddQuadFilled(mp(float(x),float(y)), mp(float(end),float(y)), mp(float(end),float(y+step)), mp(float(x),float(y+step)), color);
 				x = end;
 			}
 		}
@@ -267,8 +271,9 @@ void UICache::show_mobile_hud() {
 			if (!ent.is_alive() || ent.is_garrisoned() || !is_resource(ent.type) || (!expanded && ent.type==EntityType::fish)) continue;
 			uint8_t vis = fog_at(int(ent.x), int(ent.y));
 			if (vis < (is_live_animal(ent.type) ? 2 : 1)) continue;
-			ImVec2 at(mx+ent.x*sx,my+ent.y*sy);
-			dl->AddRectFilled(at,ImVec2(at.x+(expanded ? 3.5f : 1.6f)*u,at.y+(expanded ? 3.5f : 1.6f)*u),
+			const ImVec2 c = mp(ent.x, ent.y);
+			const float r = (expanded ? 1.75f : .8f)*u;
+			dl->AddRectFilled(ImVec2(c.x-r,c.y-r),ImVec2(c.x+r,c.y+r),
 				is_tree(ent.type) ? IM_COL32(27,55,20,255) : ent.type==EntityType::gold ? gold :
 				is_huntable(ent.type) ? IM_COL32(230,148,78,255) :
 				ent.type==EntityType::fish ? IM_COL32(112,189,209,255) : IM_COL32(179,173,148,255));
@@ -285,7 +290,7 @@ void UICache::show_mobile_hud() {
 		for (const Entity &ent : e->gv.entities) {
 			if (!ent.is_alive() || ent.is_garrisoned() || !ent.playerid || is_resource(ent.type)) continue;
 			if (ent.playerid != player_index() && fog_at(int(ent.x), int(ent.y)) < (is_building(ent.type) ? 1 : 2)) continue;
-			ImVec2 pt(mx+ent.x*sx, my+ent.y*sy);
+			ImVec2 pt = mp(ent.x, ent.y);
 			if (expanded && ent.type == EntityType::town_center) {
 				dl->AddCircleFilled(pt,10*u,IM_COL32(30,22,16,255),16);
 				dl->AddCircle(pt,10*u,ivory,16,1.4f*u);
@@ -294,7 +299,7 @@ void UICache::show_mobile_hud() {
 		}
 		auto point = [&](float x, float y) {
 			float sum = (x-left)/(e->tw/2), diff = (y-top)/(e->th/2);
-			return ImVec2(mx + (sum+diff)*sx/2, my + (sum-diff)*sy/2);
+			return mp((sum+diff)/2, (sum-diff)/2);
 		};
 		if (e->tw>1 && e->th>1) dl->AddQuad(point(0,top_h),point(W,top_h),point(W,dock_y),point(0,dock_y),ivory,1.5f*u);
 		dl->PopClipRect();

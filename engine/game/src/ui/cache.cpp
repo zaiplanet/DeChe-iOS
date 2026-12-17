@@ -318,7 +318,12 @@ bool UICache::notify(const char *message, bool ok) {
 void UICache::focus_map(float x, float y) {
 	const Terrain &map = e->gv.t;
 	if (!map.w || !map.h) return;
-	ImVec2 pos = e->tilepos(x * (map.w - 1), y * (map.h - 1));
+	// (x, y) is the touch inside the minimap square, which shows the map as a diamond
+	// turned like the main view (see mobile-hud.cpp): undo that turn.
+	const float mw = float(map.w - 1), mh = float(map.h - 1), span = mw + mh;
+	const float sum = x * span, diff = y * span - mh;
+	const float tx = std::clamp((sum + diff) * .5f, 0.f, mw), ty = std::clamp((sum - diff) * .5f, 0.f, mh);
+	ImVec2 pos = e->tilepos(tx, ty);
 	e->cam_x = pos.x;
 	e->cam_y = pos.y;
 }

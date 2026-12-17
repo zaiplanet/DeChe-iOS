@@ -11,11 +11,12 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - **Hai ngón giữ yên khoảng 0,2 giây:** hiện khung chọn, hai ngón là hai góc đối diện.
 - **Chạm nhanh bằng hai ngón:** bỏ chọn tất cả.
 - **Hai ngón di chuyển:** kéo bản đồ; chụm hoặc mở hai ngón để thu phóng.
+- **Minimap cùng hướng với bản đồ:** minimap giờ là hình thoi xoay giống màn hình chính như bản PC. Kéo bản đồ lên thì khung trắng trên minimap cũng đi lên; trước đây minimap bị lật nên khung trắng chạy ngược hướng.
 - **Zoom sát hơn:** mức phóng to tối đa tăng từ 1,3× lên 2,2×, nên nhà và lính trên màn hình điện thoại đủ lớn để nhìn rõ và chạm trúng. Thanh HUD giữ nguyên kích thước khi zoom.
 
 ### Phản hồi khi ra lệnh
 - Ra lệnh đi thì chỗ được chạm hiện vòng đích thu nhỏ dần cùng hoạt ảnh "move to" của bản PC.
-- Ra lệnh khai thác hoặc tấn công thì đối tượng nhấp nháy vòng vàng hoặc đỏ.
+- Ra lệnh khai thác hoặc tấn công thì khung chân của chính đối tượng nhấp nháy 3 lần, màu vàng hoặc đỏ, giống cách bản PC cho mục tiêu nhấp nháy, thay cho vòng tròn to trước đây.
 
 ### Cờ tập kết
 - Chọn nhà chính, nhà lính, trường bắn, chuồng ngựa, đền, học viện, xưởng công thành hoặc bến, rồi chạm một chỗ trống trên bản đồ để cắm cờ.
@@ -34,6 +35,8 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - **Sửa lỗi bản đồ ở lần cài đầu:** cấu hình mặc định trỏ ra ngoài danh sách bản đồ PC, làm trận đầu tiên mở một bản đồ sai. Giờ bản đồ mặc định là "Siege In Canaan" (96×96, ít nước).
 - **Mở sẵn bản đồ, tắt sương mù:** trận mới mặc định thấy toàn bộ bản đồ, không có lớp phủ mờ, để dễ thấy địa hình và đối thủ. Có thể bật lại trong **Trận mới → Luật chơi & đời khởi đầu** (Có sương mù / Mở sẵn bản đồ).
 
+### Âm thanh
+- Tiếng làm việc, đánh nhau, sinh lính và nhà sập giờ nghe theo vị trí: to bình thường khi ở trong màn hình, nhỏ dần khi ra ngoài mép và tắt hẳn khi cách mép quá nửa màn hình. Tiếng cũng lệch sang loa trái hoặc phải theo chỗ phát ra. Trước đây mọi tiếng trên toàn bản đồ đều phát to như nhau.
 ### Cài đặt
 - Thêm **Cài đặt → Hình & âm thanh → Cỡ chữ HUD trong trận**, gồm 5 mức từ 85% đến 145%. Lựa chọn được lưu lại.
 

@@ -574,7 +574,7 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		}
 		if (game_frames == 180) {
 			aoe::ui::MobileSmoke::checkResearch();
-			tap_map(.92f, .9f);
+			tap_map(.97f, .5f); // far corner: the right tip of the minimap diamond
 		}
 		if (game_frames == 186) {
 			aoe::ui::MobileSmoke::checkMap();
