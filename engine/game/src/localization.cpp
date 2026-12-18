@@ -673,6 +673,7 @@ const char *tr(const char *source) {
         {"Chuẩn", "Normal"},
         {"Sáng", "Bright"},
         {"Ánh sáng", "Brightness"},
+        {"Hình sắc nét (điểm ảnh đều)", "Sharp pixels (even scaling)"},
         {"Chỉ chủ trận có thể lưu", "Only the host can save"},
         {"Chạm lại ô đã chọn để ghi đè", "Tap the same slot again to overwrite"},
         {"Chạm lại để ghi đè", "Tap again to overwrite"},

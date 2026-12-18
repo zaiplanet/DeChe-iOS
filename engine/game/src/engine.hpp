@@ -46,6 +46,7 @@ public:
 	int victory_mode = 0, score_target = 900, time_years = 9000;
 	int brightness = 1;
 	int hud_text = 1; // in-game HUD text size: 0..4 = 85%..145%
+	bool sharp_pixels = true; // even, crisp magnification of the pixel art (imgui_impl_opengl3)
 	unsigned last_sector = 0; // 1..8, zero before the first random match
 	unsigned match_seed();
 	std::array<unsigned, MAX_PLAYERS> match_teams(unsigned n, unsigned seed) const;

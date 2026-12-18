@@ -103,9 +103,17 @@ void UICache::load_entities() {
 	struct Style { unsigned architecture = 0, era = 0, color = 0; };
 	Style styles[MAX_PLAYERS]{};
 	auto *host = dynamic_cast<Server *>(e->server.get());
+	// Ages pick the building art. Asking the host waits on the simulation's lock, so read
+	// them four times a second rather than for every player on every frame.
+	const unsigned now = SDL_GetTicks();
+	if (host && (host_ages_tick == 0 || (now - host_ages_tick >= 250 && !host->ticking()))) {
+		host_ages_tick = now ? now : 1;
+		for (unsigned i = 1; i < MAX_PLAYERS && i < e->gv.players.size(); ++i)
+			host_ages[i] = uint8_t(host->development(i).age);
+	}
 	for (unsigned i = 1; i < MAX_PLAYERS && i < e->gv.players.size(); ++i) {
 		styles[i].architecture = pc::architecture(e->gv.players[i].init.civilization());
-		unsigned age = host ? host->development(i).age : e->gv.hud.ages[i];
+		unsigned age = host ? host_ages[i] : e->gv.hud.ages[i];
 		styles[i].era = std::min(3u, std::max(1u, age) - 1);
 		unsigned c = e->gv.players[i].init.color;
 		styles[i].color = (c >= 1 && c <= 8) ? c : i;

@@ -374,6 +374,8 @@ private:
 	void play_events();
 	void ambience();
 	unsigned sound_match = ~0u;
+	unsigned host_ages_tick = 0;
+	std::array<uint8_t, MAX_PLAYERS> host_ages{};
 	uint32_t sound_since = 0, attack_alert = 0, ambient_next = 0, ambient_start = 0;
 	int ambient_ch = -1;
 	uint8_t heard_age = 0;

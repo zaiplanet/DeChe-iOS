@@ -131,6 +131,7 @@ ipStatus Config::load(const std::string &path) {
 	if (ini.try_clamp("match", "civ", choice, 0, 15) == ipStatus::ok) civilization = (int)choice;
 	rich_start = ini.get_or_default("match", "rich_start", false);
 	reveal_map = ini.get_or_default("match", "reveal_map", true);
+	sharp_pixels = ini.get_or_default("match", "sharp_pixels", true);
 	fog_of_war = ini.get_or_default("match", "fog_of_war", ini.get_or_default("match", "fog", false));
 	// Matches now start with the whole map shown and no fog. Older configs saved the
 	// previous defaults, so switch them once; the toggles still change it afterwards.
@@ -193,6 +194,7 @@ void Config::save(const std::string &path) {
 	ini.add_cache("match", "opponents", (double)opponents);
 	ini.add_cache("match", "rich_start", rich_start);
 	ini.add_cache("match", "reveal_map", reveal_map);
+	ini.add_cache("match", "sharp_pixels", sharp_pixels);
 	ini.add_cache("match", "fog_of_war", fog_of_war);
 	ini.add_cache("match", "map_view_v2", true);
 	ini.add_cache("match", "full_light", full_light);

@@ -10,6 +10,7 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - **Kéo từ lính đang chọn:** đặt ngón lên lính đã chọn rồi kéo tới đích. Một mũi tên nét đứt chỉ hướng, vòng đích đổi màu theo lệnh: xanh là đi, vàng là khai thác, đỏ là tấn công. Nhấc tay để ra lệnh; nhấc trên thanh HUD để huỷ.
 - **Hai ngón giữ yên khoảng 0,2 giây:** hiện khung chọn, hai ngón là hai góc đối diện.
 - **Chạm nhanh bằng hai ngón:** bỏ chọn tất cả.
+- **Đổi lựa chọn không cần bỏ chọn:** đang chọn dân hoặc lính mà chạm vào một nhà hay đơn vị khác của mình thì lựa chọn chuyển ngay sang đối tượng đó. Ngoại lệ là các lệnh có chủ đích: chạm nhà đang xây (vào phụ xây), ruộng (vào làm ruộng), thuyền vận tải (lên thuyền), lính bị thương khi đang chọn thầy tu (chữa), hoặc chạm bến khi đang chọn thuyền buôn.
 - **Menu xây nhà vuốt ngang:** tất cả các nhà nằm trên một hàng thẻ. Vuốt trái/phải để xem, vuốt nhanh thì hàng trôi tiếp rồi chậm dần; mép hàng có mũi tên khi còn nhà bị khuất. Nút **Xem thêm ›** trượt sang 4 nhà kế tiếp. Không còn phải bấm "Nhà khác" để lật trang. Chạm thẻ để chọn, kéo thẻ lên bản đồ để đặt nhà như trước.
 - **Hai ngón di chuyển:** kéo bản đồ; chụm hoặc mở hai ngón để thu phóng.
 - **Minimap cùng hướng với bản đồ:** minimap giờ là hình thoi xoay giống màn hình chính như bản PC. Kéo bản đồ lên thì khung trắng trên minimap cũng đi lên; trước đây minimap bị lật nên khung trắng chạy ngược hướng.
@@ -48,9 +49,12 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - Tiếng chỉ được giải mã lần đầu khi phát, nên app không tốn thêm nhiều RAM.
 ### Cài đặt
 - Thêm **Cài đặt → Hình & âm thanh → Cỡ chữ HUD trong trận**, gồm 5 mức từ 85% đến 145%. Lựa chọn được lưu lại.
+- **Hình sắc nét (điểm ảnh đều)**, bật sẵn trong **Cài đặt → Hình & âm thanh**. Hình gốc của bản PC được phóng theo tỉ lệ lẻ (khoảng 1,6–2,6 lần), nên trước đây có điểm ảnh to hơn điểm bên cạnh và viền bị răng cưa, lấp lánh khi kéo bản đồ. Giờ mỗi điểm ảnh gốc chiếm một ô đều nhau, chỉ đường ranh giữa hai điểm được trộn màu; hình bóng của lính, nhà và mép ô đất giữ nguyên. Chữ không bị ảnh hưởng. Tắt mục này để về cách vẽ cũ.
 
 ### Mượt hơn
 - Lính được vẽ ở vị trí nội suy giữa hai nhịp mô phỏng. Mô phỏng chạy 30 lần mỗi giây, còn màn hình làm mới 60–120 lần, nên lính không còn giật từng bước khi di chuyển.
+- **Hết khựng mỗi giây khi có nhiều máy:** trước đây mọi đối thủ máy cùng "suy nghĩ" trong một nhịp, mỗi máy mất khoảng 6–10 ms, nên với 7 máy nhịp đó kéo dài tới 46–69 ms. Giờ mỗi máy suy nghĩ ở một nhịp riêng trong giây; nghiên cứu và lên đời vẫn tính đúng mỗi giây một lần. Nhịp mô phỏng chậm nhất giảm còn khoảng 9–12 ms.
+- **Màn hình không phải chờ mô phỏng:** thanh HUD, sương mù và kiểu nhà theo đời trước đây hỏi thẳng máy chủ trong trận mỗi khung hình, nên phải đứng chờ khi nhịp mô phỏng đang chạy. Giờ trong lúc mô phỏng chạy, màn hình dùng bản chụp gần nhất thay vì chờ. Trong thử nghiệm với khoảng 1.900 đơn vị, lần khựng dài nhất ở phần sương mù giảm từ 18–21 ms xuống 0,2 ms, ở HUD từ 82 ms xuống 2,6 ms.
 
 ### Cài đặt và định danh
 - Game luôn chạy ngang, kể cả màn hình khởi động.

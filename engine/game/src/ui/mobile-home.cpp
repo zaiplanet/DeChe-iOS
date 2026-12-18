@@ -1175,6 +1175,7 @@ void Engine::show_mobile_home() {
 				const char *text_sizes[] = {"85%", "100%", "115%", "130%", "145%"};
 				int text_size = panel.choices("hud-text", tr("Cỡ chữ HUD trong trận"), text_sizes, 5, cfg.hud_text);
 				if (text_size != cfg.hud_text) { cfg.hud_text = text_size; save(); }
+				if (toggle("##sharp", tr("Hình sắc nét (điểm ảnh đều)"), cfg.sharp_pixels)) save();
 				ImGui::Spacing();
 				ImGui::Separator();
 				ImGui::Spacing();

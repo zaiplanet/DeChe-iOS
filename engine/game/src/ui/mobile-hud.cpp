@@ -64,7 +64,10 @@ void UICache::show_mobile_hud() {
 	const char *names[] = {tr("GỖ"), tr("THỰC"), tr("VÀNG"), tr("ĐÁ"), tr("DÂN")};
 	const int values[] = {p.res.wood, p.res.food, p.res.gold, p.res.stone};
 	auto *host = dynamic_cast<Server *>(e->server.get());
-	Development dev = host ? host->development(player_index()) : e->gv.hud.dev;
+	// Per-frame readouts ask the host only between simulation steps; mid-step they use the
+	// HUD snapshot (sent to local players too) so drawing never waits on the world lock.
+	Server *live = host && !host->ticking() ? host : nullptr;
+	Development dev = live ? live->development(player_index()) : e->gv.hud.dev;
 	unsigned pop = 0, room = 0;
 	for (const Entity &ent : e->gv.entities) {
 		if (ent.playerid != e->cv.playerindex || !ent.is_alive() || is_resource(ent.type) || ent.type == EntityType::bird1 || is_objective(ent.type)) continue;
@@ -142,7 +145,9 @@ void UICache::show_mobile_hud() {
 			dl->AddRect(a, b, danger ? warn : IM_COL32(113, 189, 167, 190), 10*u, 0, 1.25f*u);
 		if (name && *name) centered(x,y,w,h,name,18,danger ? warn : active ? mint : ivory);
 	};
-	const bool cheats_enabled = host && host->cheats_enabled();
+	static bool cheats_seen = false;
+	if (live) cheats_seen = live->cheats_enabled();
+	const bool cheats_enabled = host && cheats_seen;
 	if (mobile_panel == bb::cheat_menu && !cheats_enabled) mobile_panel = 0;
 	if (mobile_panel == bb::cheat_menu) {
 		// The entire modal is a touch surface; game buttons and the map receive no taps.
@@ -359,11 +364,11 @@ void UICache::show_mobile_hud() {
 		if (is_soldier(ent->type))
 			info += tr(" · Công ") + std::to_string(ent->stats.attack) + tr(" · Giáp ") + std::to_string(ent->melee_armor()) + "/" + std::to_string(ent->pierce_armor());
 		if (ent->playerid == player_index() && ent->type == EntityType::transport_boat)
-			info += tr("   ·   Chở ") + std::to_string(host ? host->cargo_count(ent->ref) : e->gv.hud.cargo(ent->ref)) + (ent->has(Upgrade::heavy_transport) ? "/10" : "/5");
+			info += tr("   ·   Chở ") + std::to_string(live ? live->cargo_count(ent->ref) : e->gv.hud.cargo(ent->ref)) + (ent->has(Upgrade::heavy_transport) ? "/10" : "/5");
 		if (ent->playerid == player_index() && is_building(ent->type)) {
 			if (ent->type==EntityType::farm && !ent->is_constructing())
-				info+=tr("   ·   Còn ")+std::to_string(host ? host->farm_supply(ent->ref) : e->gv.hud.farm(ent->ref))+tr(" thực");
-			auto q = host ? host->production(ent->ref) : e->gv.hud.production(ent->ref);
+				info+=tr("   ·   Còn ")+std::to_string(live ? live->farm_supply(ent->ref) : e->gv.hud.farm(ent->ref))+tr(" thực");
+			auto q = live ? live->production(ent->ref) : e->gv.hud.production(ent->ref);
 			if (q.queued) info += tr("   ·   Hàng đợi ") + std::to_string(q.queued) +
 				(q.seconds ? "   " + std::to_string(q.seconds) + "s" : tr("   Cần nhà ở"));
 		}
@@ -408,7 +413,9 @@ void UICache::show_mobile_hud() {
 	auto shortcut = [&]() {
 		// Collapsed HUD: one row of compact shortcut buttons in the bottom-right corner.
 		struct Shortcut { int action; ET type; const char *name; };
-		const bool nomad = host && host->can_found_nomad_center(player_index());
+		static bool nomad_seen = false;
+		if (live) nomad_seen = live->can_found_nomad_center(player_index());
+		const bool nomad = host && nomad_seen;
 		const Shortcut items[] = {
 			{bb::idle, ET::villager, tr("Dân rảnh")},
 			{bb::box_workers, ET::villager, tr("Khoanh dân")},
@@ -991,7 +998,7 @@ void UICache::show_mobile_hud() {
 						card(j-begin,bb::recruit+int(type),type,town ? tr("Xin dân") : unit_card_look(type, dev.completed).name,
 							need.empty() ? price_label(cost) : need, need.empty() && p.res.can_afford(cost));
 					}
-					auto q = host ? host->production(ent->ref) : e->gv.hud.production(ent->ref);
+					auto q = live ? live->production(ent->ref) : e->gv.hud.production(ent->ref);
 					float x=start+2*cell,w=2*cell-8*u;
 					centered(x,row+2*u,w,20*u,tr("Hàng đợi   ")+std::to_string(q.queued)+"/5",18,gold);
 					float slot = std::min(w/5,46*u);
@@ -1035,7 +1042,7 @@ void UICache::show_mobile_hud() {
 				} else {
 					auto c = dev.cost(false);
 					bool maxed = dev.age>=4;
-					unsigned have_bld = host ? host->age_buildings(player_index()) : unsigned(e->gv.hud.age_blds);
+					unsigned have_bld = live ? live->age_buildings(player_index()) : unsigned(e->gv.hud.age_blds);
 					bool enough_bld = have_bld >= 2;
 					auto n=[](unsigned v){return std::to_string(v);};
 					std::string cost = n(c.food)+tr(" thực")+(c.gold ? " "+n(c.gold)+tr(" vàng") : "");
@@ -1084,7 +1091,7 @@ void UICache::show_mobile_hud() {
 		if (selected.size()>5) key(3,0,bb::more_units,tr("Nhóm sau"));
 		else key(3,0,bb::army,tr("Chọn quân"));
 		if (!worker && ent->type == ET::trade_boat) {
-			const auto trade = host ? host->trade_status(ent->ref) : e->gv.hud.trade_status(ent->ref);
+			const auto trade = live ? live->trade_status(ent->ref) : e->gv.hud.trade_status(ent->ref);
 			key(0,1,bb::trade_wood,tr("20 gỗ"),trade.good == TradeGood::wood);
 			key(1,1,bb::trade_food,tr("20 thực"),trade.good == TradeGood::food);
 			key(2,1,bb::trade_stone,tr("20 đá"),trade.good == TradeGood::stone);
@@ -1103,11 +1110,11 @@ void UICache::show_mobile_hud() {
 			if (selected.size() <= 3) key(2,0,bb::repair,tr("Sửa chữa"));
 			key(2,1,bb::build_menu,tr("Xây nhà")); key(3,1,bb::gather_menu,tr("Khai thác"));
 		} else if (ent->type == ET::transport_boat) {
-			unsigned cc = host ? host->cargo_count(ent->ref) : e->gv.hud.cargo(ent->ref);
+			unsigned cc = live ? live->cargo_count(ent->ref) : e->gv.hud.cargo(ent->ref);
 			centered(start+2*cell,row+key_pitch,cell-7*u,key_h,tr("Chở ")+std::to_string(cc)+(ent->has(Upgrade::heavy_transport) ? "/10" : "/5"),17,ivory);
 			key(3,1,bb::delete_ent,tr("Xóa"));
 		} else {
-			UnitStance st = host ? host->entity_stance(ent->ref) : e->gv.hud.stance(ent->ref);
+			UnitStance st = live ? live->entity_stance(ent->ref) : e->gv.hud.stance(ent->ref);
 			const char *slbl = st == UnitStance::defensive ? tr("Thế: Thủ") :
 				st == UnitStance::stand_ground ? tr("Thế: Đứng") : tr("Thế: Công");
 			key(2,1,bb::cycle_stance,slbl,st != UnitStance::aggressive);
@@ -1125,9 +1132,12 @@ void UICache::show_mobile_hud() {
 		surface(ImVec2((W-w)/2,top_h+9*u), ImVec2((W+w)/2,top_h+48*u), 12*u, panel);
 		centered((W-w)/2,top_h+9*u,w,39*u,hint,18,ivory);
 	}
-	const auto status = host && !host->online() ? host->score_status(player_index()) : ScoreStatus{};
+	static ScoreStatus status_seen{};
+	if (!host || host->online()) status_seen = ScoreStatus{};
+	else if (live) status_seen = live->score_status(player_index());
+	const auto status = status_seen;
 	if (!e->cv.gameover) {
-		auto cd = host ? host->countdown_status() :
+		auto cd = live ? live->countdown_status() :
 			Server::CountdownStatus{e->gv.hud.wonder_team, e->gv.hud.wonder_sec, e->gv.hud.objective_team, e->gv.hud.objective_sec};
 		std::string timer_txt;
 		if (status.goal.mode != ScoreMode::standard && status.members) {

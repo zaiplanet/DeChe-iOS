@@ -205,6 +205,9 @@
 #endif
 
 // OpenGL Data
+// DeChe: sharp pixel-art magnification for every texture but the font atlas.
+bool ImGui_ImplOpenGL3_SharpPixels = true;
+
 struct ImGui_ImplOpenGL3_Data
 {
     GLuint          GlVersion;               // Extracted at runtime using GL_MAJOR_VERSION, GL_MINOR_VERSION queries (e.g. 320 for GL 3.2)
@@ -217,6 +220,8 @@ struct ImGui_ImplOpenGL3_Data
     GLuint          ShaderHandle;
     GLint           AttribLocationTex;       // Uniforms location
     GLint           AttribLocationProjMtx;
+    GLint           AttribLocationSharp = -1; // DeChe: SharpPixels, GLSL ES 3.0 only
+    GLuint          SharpSampler = 0;         // DeChe: linear, clamped; bound for SharpPixels draws
     GLuint          AttribLocationVtxPos;    // Vertex attributes location
     GLuint          AttribLocationVtxUV;
     GLuint          AttribLocationVtxColor;
@@ -588,6 +593,15 @@ void    ImGui_ImplOpenGL3_RenderDrawData(ImDrawData* draw_data)
 
                 // Bind texture, Draw
                 GL_CALL(glBindTexture(GL_TEXTURE_2D, (GLuint)(intptr_t)pcmd->GetTexID()));
+                if (bd->AttribLocationSharp >= 0)
+                {
+                    const bool sharp = ImGui_ImplOpenGL3_SharpPixels && pcmd->GetTexID() != ImGui::GetIO().Fonts->TexID;
+                    GL_CALL(glUniform1i(bd->AttribLocationSharp, sharp));
+#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_SAMPLER
+                    if (bd->GlVersion >= 330 || bd->GlProfileIsES3)
+                        GL_CALL(glBindSampler(0, sharp ? bd->SharpSampler : 0));
+#endif
+                }
 #ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_VTX_OFFSET
                 if (bd->GlVersion >= 320)
                     GL_CALL(glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)pcmd->ElemCount, sizeof(ImDrawIdx) == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT, (void*)(intptr_t)(pcmd->IdxOffset * sizeof(ImDrawIdx)), (GLint)pcmd->VtxOffset));
@@ -829,16 +843,34 @@ bool    ImGui_ImplOpenGL3_CreateDeviceObjects()
         "    Out_Color = Frag_Color * texture(Texture, Frag_UV.st);\n"
         "}\n";
 
+    // SharpPixels (DeChe): the game's pixel art is magnified by an uneven factor (about
+    // 1.6x to 2.6x), so nearest sampling makes some art pixels one screen pixel wider than
+    // others and edges shimmer while panning. Here every art pixel covers an even block and
+    // only the screen pixel on a boundary mixes its neighbours: one bilinear read (through
+    // the linear sampler bound for these draws) at a sharpened coordinate. Transparent texels
+    // are stored black (pack.cpp), so dividing by the read alpha averages only visible texels
+    // and adds no dark fringe. Coverage is still the nearest texel's, so outlines and terrain
+    // tile edges do not change. The font atlas keeps plain sampling.
     const GLchar* fragment_shader_glsl_300_es =
         "precision mediump float;\n"
         "uniform sampler2D Texture;\n"
+        "uniform int SharpPixels;\n"
         // Keep single-texel edges addressable on the 8192-wide terrain atlas.
         "in highp vec2 Frag_UV;\n"
         "in vec4 Frag_Color;\n"
         "layout (location = 0) out vec4 Out_Color;\n"
         "void main()\n"
         "{\n"
-        "    Out_Color = Frag_Color * texture(Texture, Frag_UV.st);\n"
+        "    if (SharpPixels == 0) { Out_Color = Frag_Color * texture(Texture, Frag_UV.st); return; }\n"
+        "    highp vec2 size = vec2(textureSize(Texture, 0));\n"
+        "    highp vec2 px = Frag_UV.st * size;\n"
+        "    highp vec2 scale = max(1.0 / max(fwidth(px), vec2(1e-4)), vec2(1.0));\n"
+        "    highp vec2 cell = floor(px - 0.5);\n"
+        "    highp vec2 f = clamp((px - cell - 1.0) * scale + 0.5, 0.0, 1.0);\n"
+        "    vec4 c = texture(Texture, (cell + 0.5 + f) / size);\n"
+        "    vec4 n = texelFetch(Texture, clamp(ivec2(px), ivec2(0), ivec2(size) - 1), 0);\n"
+        "    vec3 rgb = c.a > 0.004 ? min(c.rgb / c.a, vec3(1.0)) : n.rgb;\n"
+        "    Out_Color = Frag_Color * vec4(rgb, n.a);\n"
         "}\n";
 
     const GLchar* fragment_shader_glsl_410_core =
@@ -902,6 +934,17 @@ bool    ImGui_ImplOpenGL3_CreateDeviceObjects()
 
     bd->AttribLocationTex = glGetUniformLocation(bd->ShaderHandle, "Texture");
     bd->AttribLocationProjMtx = glGetUniformLocation(bd->ShaderHandle, "ProjMtx");
+    bd->AttribLocationSharp = glGetUniformLocation(bd->ShaderHandle, "SharpPixels");
+#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_SAMPLER
+    if (bd->AttribLocationSharp >= 0 && (bd->GlVersion >= 330 || bd->GlProfileIsES3))
+    {
+        glGenSamplers(1, &bd->SharpSampler);
+        glSamplerParameteri(bd->SharpSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glSamplerParameteri(bd->SharpSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glSamplerParameteri(bd->SharpSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glSamplerParameteri(bd->SharpSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+#endif
     bd->AttribLocationVtxPos = (GLuint)glGetAttribLocation(bd->ShaderHandle, "Position");
     bd->AttribLocationVtxUV = (GLuint)glGetAttribLocation(bd->ShaderHandle, "UV");
     bd->AttribLocationVtxColor = (GLuint)glGetAttribLocation(bd->ShaderHandle, "Color");
@@ -928,6 +971,9 @@ void    ImGui_ImplOpenGL3_DestroyDeviceObjects()
     if (bd->VboHandle)      { glDeleteBuffers(1, &bd->VboHandle); bd->VboHandle = 0; }
     if (bd->ElementsHandle) { glDeleteBuffers(1, &bd->ElementsHandle); bd->ElementsHandle = 0; }
     if (bd->ShaderHandle)   { glDeleteProgram(bd->ShaderHandle); bd->ShaderHandle = 0; }
+#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_SAMPLER
+    if (bd->SharpSampler)   { glDeleteSamplers(1, &bd->SharpSampler); bd->SharpSampler = 0; }
+#endif
     ImGui_ImplOpenGL3_DestroyFontsTexture();
 }
 

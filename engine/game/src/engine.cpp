@@ -1582,6 +1582,7 @@ void Engine::eventloop(SDL &sdl, gfx::GLprogram &prog, GLuint vao) {
 
 		// Rendering
 		ImGui::Render();
+		ImGui_ImplOpenGL3_SharpPixels = cfg.sharp_pixels;
 		int w = (int)io.DisplaySize.x, h = (int)io.DisplaySize.y;
 
 		GL::viewport(0, 0, w, h);

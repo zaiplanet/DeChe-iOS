@@ -201,6 +201,13 @@ Tileset ImagePacker::collect(int w, int h) {
 			for (int y = 0; y < pixels->h; ++y)
 				memcpy(&pixels1[(rect.y + y) * p1 + rect.x], &pixels0[y * p0], 4 * pixels->w);
 		}
+		// Store fully transparent texels as black: the sharp-pixel shader divides a bilinear
+		// read by its alpha, which then averages only visible texels (no coloured fringe).
+		const uint32_t amask = ts.surf->format->Amask;
+		uint32_t *all = (uint32_t*)ts.surf->pixels;
+		const size_t count = size_t(ts.surf->pitch >> 2) * size_t(h);
+		for (size_t i = 0; i < count; ++i)
+			if (!(all[i] & amask)) all[i] = 0;
 	}
 
 	return ts;

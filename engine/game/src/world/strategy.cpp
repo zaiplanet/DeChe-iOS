@@ -343,14 +343,26 @@ void World::tick_strategy() {
 		tick_standard_wonders(true);
 		if (gameover) return;
 	}
-	// Strategy runs once per game second, independently of the rendering frame rate.
-	if (++strategy_ticks % DEFAULT_TICKS_PER_SECOND) return;
-	update_objectives();
-	if (gameover) return;
+	// Strategy runs once per game second, independently of the rendering frame rate:
+	// objectives, research and ages for everyone on the second's first tick. Each player's
+	// decisions run once a second too, but on a tick of its own, so one step never makes
+	// every computer player think at once (that was a hitch of several frames each second).
+	const unsigned slot = unsigned(++strategy_ticks % DEFAULT_TICKS_PER_SECOND);
+	const bool second = slot == 0;
+	auto think_slot = [](unsigned pid) { return 1u + (pid * 3u) % (DEFAULT_TICKS_PER_SECOND - 1u); };
+	if (!second) {
+		bool any = false;
+		for (unsigned pid = first_player_idx; pid < players.size(); ++pid) any |= think_slot(pid) == slot;
+		if (!any) return;
+	} else {
+		update_objectives();
+		if (gameover) return;
+	}
 	unsigned previous_high = 0;
 	for (unsigned pid = first_player_idx; pid < players.size(); ++pid)
 		previous_high = std::max(previous_high, players[pid].development.age);
 	for (unsigned pid = first_player_idx; pid < players.size(); ++pid) {
+		if (!second && think_slot(pid) != slot) continue;
 		Player &player = players[pid];
 		if (!player.alive) continue;
 		const bool cpu = player.type == PlayerType::cpu;
@@ -396,42 +408,45 @@ void World::tick_strategy() {
 			if (e.type == EntityType::house && e.is_constructing()) house_pending = true;
 		}
 		Development &dev = player.development;
-		prune_research(pid);
-		bool completed = false, upgraded = false;
-		for (auto it = dev.jobs.begin(); it != dev.jobs.end(); ) {
-			auto &job = it->second;
-			if (cheat_steroids && job.seconds > 1) job.seconds = 1;
-			if (--job.seconds) { ++it; continue; }
-			dev.completed.set(job.upgrade);
-			upgraded = completed = true;
-			it = dev.jobs.erase(it);
-		}
-		if (cheat_steroids && dev.seconds > 1) dev.seconds = 1;
-		if (dev.seconds && --dev.seconds == 0) {
-			if (is_upgrade(dev.project)) {
-				dev.completed.set(dev.project);
-				upgraded = true;
-			} else if (dev.equipping) {
-				++dev.gear;
-				for (IdPoolRef ref : soldiers) {
-					equip_unit(entities.at(ref), 1);
-					dirty_entities.emplace(ref);
-				}
-			} else ++dev.age;
-			dev.project = Upgrade::count;
-			dev.lab = invalid_ref;
-			dev.equipping = false;
-			completed = true;
-		}
-		if (upgraded) {
-			for (auto &kv : entities) {
-				auto &unit = kv.second;
-				if (unit.playerid != pid || !unit.is_alive()) continue;
-				unit.apply_upgrades(campaign_kills.keep_tier(unit, dev.completed));
-				dirty_entities.emplace(unit.ref);
+		if (second) {
+			prune_research(pid);
+			bool completed = false, upgraded = false;
+			for (auto it = dev.jobs.begin(); it != dev.jobs.end(); ) {
+				auto &job = it->second;
+				if (cheat_steroids && job.seconds > 1) job.seconds = 1;
+				if (--job.seconds) { ++it; continue; }
+				dev.completed.set(job.upgrade);
+				upgraded = completed = true;
+				it = dev.jobs.erase(it);
 			}
+			if (cheat_steroids && dev.seconds > 1) dev.seconds = 1;
+			if (dev.seconds && --dev.seconds == 0) {
+				if (is_upgrade(dev.project)) {
+					dev.completed.set(dev.project);
+					upgraded = true;
+				} else if (dev.equipping) {
+					++dev.gear;
+					for (IdPoolRef ref : soldiers) {
+						equip_unit(entities.at(ref), 1);
+						dirty_entities.emplace(ref);
+					}
+				} else ++dev.age;
+				dev.project = Upgrade::count;
+				dev.lab = invalid_ref;
+				dev.equipping = false;
+				completed = true;
+			}
+			if (upgraded) {
+				for (auto &kv : entities) {
+					auto &unit = kv.second;
+					if (unit.playerid != pid || !unit.is_alive()) continue;
+					unit.apply_upgrades(campaign_kills.keep_tier(unit, dev.completed));
+					dirty_entities.emplace(unit.ref);
+				}
+			}
+			if (completed) push_hud_sync();
 		}
-		if (completed) push_hud_sync();
+		if (second) continue;  // the decisions below run on this player's own tick
 		// These destroy-Wonder missions do not preplace the required P3/P2
 		// Wonder. Issue a normal paid order from the authored city workers;
 		// subsequent passes can resume an abandoned foundation.
@@ -638,6 +653,7 @@ void World::tick_strategy() {
 			}
 		}
 	}
+	if (!second) return;
 	// A configured starting age or reloaded position is not an advance.
 	// Never break simultaneous completions by player ID.
 	for (unsigned age = 3; age <= 4; ++age) {

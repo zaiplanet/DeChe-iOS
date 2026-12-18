@@ -157,10 +157,12 @@ void UICache::show_world() {
 	}
 #endif
 	unsigned now = SDL_GetTicks();
-	if (ui_fog.empty() || now - ui_fog_tick >= 180) {
+	auto *fog_host = dynamic_cast<Server *>(e->server.get());
+	// Mid-step, keep the current fog a frame longer rather than wait for the simulation.
+	if ((ui_fog.empty() || now - ui_fog_tick >= 180) && !(fog_host && !ui_fog.empty() && fog_host->ticking())) {
 		ui_fog_tick = now;
-		if (auto *host = dynamic_cast<Server *>(e->server.get()))
-			host->fog_snapshot(player_index(), ui_fog);
+		if (fog_host)
+			fog_host->fog_snapshot(player_index(), ui_fog);
 		else
 			ui_fog = e->gv.fog;
 	}

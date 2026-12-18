@@ -84,6 +84,29 @@ public:
 		}
 		throw std::runtime_error("No villager to tap");
 	}
+	// A point on the town center's own artwork, clear of the HUD, that the tap resolver
+	// gives to the town center itself.
+	static ImVec2 centerPoint() {
+		auto &ui = eng->ui;
+		auto size = ImGui::GetIO().DisplaySize;
+		for (const auto &v : ui.entities) {
+			const auto &bld = eng->gv.get(v.ref);
+			if (bld.playerid != eng->cv.playerindex || bld.type != EntityType::town_center) continue;
+			for (float fy : {.5f, .4f, .6f, .3f, .7f}) for (float fx : {.5f, .4f, .6f, .3f, .7f}) {
+				float x = v.x+v.w*fx, y = v.y+v.h*fy;
+				if (y < .16f*size.y || y > .69f*size.y || x < .05f*size.x || x > .95f*size.x) continue;
+				std::vector<IdPoolRef> hit;
+				ui.collect(hit,x,y);
+				if (!hit.empty() && hit.front() == bld.ref) return ImVec2(x/size.x,y/size.y);
+			}
+		}
+		throw std::runtime_error("No town center to tap");
+	}
+	static void checkCenter() {
+		const auto &sel = eng->ui.selected;
+		if (sel.size()!=1 || eng->gv.get(sel.front()).type != EntityType::town_center)
+			throw std::runtime_error("Tapping the town center with a villager selected did not switch the selection");
+	}
 	static void checkSingle() {
 		const auto &sel = eng->ui.selected;
 		if (sel.size()!=1 || !is_worker(eng->gv.get(sel.front()).type))
@@ -512,6 +535,18 @@ bool render_smoke_frame(bool ready, const std::string &error, bool in_game) {
 		if (game_frames == 49) {
 			aoe::ui::MobileSmoke::checkSingle();
 			screenshot(wide ? "single.png" : "single-tablet.png");
+			// Tapping another of your own things switches to it without clearing first.
+			auto point = aoe::ui::MobileSmoke::centerPoint();
+			tap(point.x,point.y);
+		}
+		if (game_frames == 53) {
+			aoe::ui::MobileSmoke::checkCenter();
+			auto point = aoe::ui::MobileSmoke::workerPoint();
+			tap(point.x,point.y);
+		}
+		if (game_frames == 57) {
+			aoe::ui::MobileSmoke::checkSingle();
+			printf("[smoke] Tap switched villager -> town center -> villager without clearing\n");
 			tap_action(clear);
 		}
 		if (game_frames == 60) {

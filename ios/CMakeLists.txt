@@ -42,7 +42,7 @@ if(NOT BB_BUILD_NUMBER)
 	set(BB_BUILD_NUMBER 1)
 endif()
 # Version of this port, shown under the home-screen icon and in the in-game credit line.
-set(BB_APP_VERSION "1.3.5" CACHE STRING "App version shown to players")
+set(BB_APP_VERSION "1.3.6" CACHE STRING "App version shown to players")
 set(DEFINES BB_IOS BB_GLES BB_POLL_EPOLL IMGUI_IMPL_OPENGL_ES3 BB_APP_VERSION="${BB_APP_VERSION}")
 if(BB_BUILD_NUMBER MATCHES "^[1-9][0-9]*$")
 	set_source_files_properties(${COMPAT}/bb_diagnostics.cpp PROPERTIES

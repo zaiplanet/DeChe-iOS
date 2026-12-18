@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <iosfwd>
+#include <atomic>
 #include <mutex>
 #include <deque>
 #include <vector>
@@ -159,6 +160,9 @@ class World final {
 	std::vector<std::vector<uint8_t>> campaign_sight;
 	void set_gate(int x, int y, unsigned pid);
 	unsigned fog_ticks = 0, hud_sync_ticks = 0;
+	// Set while tick() runs. The render thread then reads its snapshot instead of
+	// waiting on m, so a long simulation step never freezes the picture.
+	std::atomic<bool> ticking{false};
 	unsigned wonder_team = 0, wonder_ticks = 0, objective_team = 0, objective_ticks = 0;
 	// Only verified, fresh offline Standard campaign rules opt in.
 	bool standard_wonders = false;
@@ -563,6 +567,7 @@ public:
 	}
 	ProductionStatus production(IdPoolRef building) { return w.production(building); }
 	Development development(unsigned player) { return w.development(player); }
+	bool ticking() const noexcept { return w.ticking.load(std::memory_order_relaxed); }
 	void upgrade(IdPoolRef peer, IdPoolRef lab, Upgrade u) {
 		EntityTask task(EntityTaskType::upgrade,lab,invalid_ref);
 		task.info_value=unsigned(u);

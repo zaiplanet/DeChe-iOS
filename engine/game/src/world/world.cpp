@@ -1025,6 +1025,11 @@ void World::update_fog() {
 
 void World::tick() {
 	ZoneScoped;
+	struct Busy {
+		std::atomic<bool> &flag;
+		explicit Busy(std::atomic<bool> &f) : flag(f) { flag.store(true, std::memory_order_relaxed); }
+		~Busy() { flag.store(false, std::memory_order_relaxed); }
+	} busy(ticking);
 	std::lock_guard<std::mutex> lk(m);
 	tick_entities();
 	tick_training();
