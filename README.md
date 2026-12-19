@@ -1,5 +1,7 @@
 # Đế Chế 1
 
+**Tiếng Việt** · [English](README.en.md)
+
 ## Cập nhật bản port (zaiplanet)
 
 Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe-iOS), tập trung vào điều khiển cảm ứng kiểu game chiến thuật trên điện thoại và giao diện gọn hơn.
@@ -71,6 +73,20 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 | **1.3.1** | 17/12/2026 | Luôn chạy ngang ngay từ lúc mở app. |
 | **1.3** | 17/12/2026 | Hiện số phiên bản dưới icon. Zoom sát hơn (tối đa 2,2×). Căn cứ trên bản đồ "Địa hình PC" luôn đi bộ tới nhau được. Mặc định mở sẵn bản đồ. |
 | Trước 1.3 | 16/12/2026 | Điều khiển cảm ứng kiểu RTS, phản hồi khi ra lệnh, cờ tập kết, HUD gọn theo phong cách bản PC. |
+
+#### Ảnh chụp bản 1.3.6 (iPhone 16, màn hình ngang, trên simulator)
+
+**Đổi lựa chọn bằng một lần chạm.** Đang chọn dân, chạm nhà chính thì lựa chọn chuyển sang nhà chính (khung trắng, thanh dưới hiện Xin dân, Lên đời 2 và hàng đợi). Chạm lại dân thì quay về thanh lệnh của dân. Không cần bấm Bỏ chọn.
+
+![Ba bước đổi lựa chọn: dân, nhà chính, rồi lại dân](docs/screenshots/v1.3.6-selection-switch.jpg)
+
+**Hình sắc nét (điểm ảnh đều).** Cùng một cảnh, chụp cách nhau 2 khung hình, phóng to 3 lần để dễ thấy. Bên trái (cách vẽ cũ) có điểm ảnh to, điểm nhỏ và viền răng cưa; bên phải mỗi điểm ảnh gốc đều nhau, viền mượt hơn mà không bị nhoè.
+
+![So sánh tắt và bật Hình sắc nét quanh nhà chính](docs/screenshots/v1.3.6-sharp-pixels.jpg)
+
+Mục bật/tắt nằm trong **Cài đặt → Hình & âm thanh**:
+
+![Cài đặt Hình & âm thanh với mục Hình sắc nét](docs/screenshots/v1.3.6-settings.jpg)
 
 ---
 
