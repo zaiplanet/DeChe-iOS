@@ -60,6 +60,18 @@ Bản này tiếp nối [iOSVNNews/DeChe-iOS](https://github.com/iOSVNNews/DeChe
 - Game luôn chạy ngang, kể cả màn hình khởi động.
 - Bundle ID đổi thành `com.zaiplanet.deche`. iOS coi đây là một app riêng: cài song song được với bản iOSVN, nhưng không dùng chung dữ liệu lưu. Nếu muốn mang trận cũ sang, hãy xuất file `.deche` từ bản cũ rồi nhập vào bản này.
 
+### Nhật ký phiên bản
+| Phiên bản | Ngày | Thay đổi chính |
+|---|---|---|
+| **1.3.6** | 18/12/2026 | Chế độ **Hình sắc nét (điểm ảnh đều)**, bật sẵn, tắt được trong Cài đặt. Hết khựng mỗi giây khi có nhiều đối thủ máy: mỗi máy suy nghĩ ở một nhịp riêng, nhịp mô phỏng chậm nhất giảm từ 46–69 ms còn 9–12 ms. Màn hình không còn đứng chờ mô phỏng: lần khựng dài nhất của sương mù giảm từ 18–21 ms còn 0,2 ms, của HUD từ 82 ms còn 2,6 ms. Smoke test kiểm tra việc chạm để đổi lựa chọn mà không cần bỏ chọn. |
+| **1.3.5** | 17/12/2026 | Đủ bộ tiếng của bản PC (khi chọn, ra lệnh, đánh, chết, báo tin) và âm thanh nền theo địa hình, 20 giây một lần như PC. |
+| **1.3.4** | 17/12/2026 | Menu xây nhà vuốt ngang thay cho nút "Nhà khác". |
+| **1.3.3** | 17/12/2026 | Minimap xoay cùng hướng với bản đồ chính. |
+| **1.3.2** | 17/12/2026 | Tiếng nhỏ dần theo khoảng cách và lệch trái/phải theo vị trí. Mục tiêu nhấp nháy như PC. Bỏ ép xoay màn hình. |
+| **1.3.1** | 17/12/2026 | Luôn chạy ngang ngay từ lúc mở app. |
+| **1.3** | 17/12/2026 | Hiện số phiên bản dưới icon. Zoom sát hơn (tối đa 2,2×). Căn cứ trên bản đồ "Địa hình PC" luôn đi bộ tới nhau được. Mặc định mở sẵn bản đồ. |
+| Trước 1.3 | 16/12/2026 | Điều khiển cảm ứng kiểu RTS, phản hồi khi ra lệnh, cờ tập kết, HUD gọn theo phong cách bản PC. |
+
 ---
 
 Đế Chế Rebuild 1 là bản Đế Chế cho iPhone và iPad, có điều khiển cảm ứng và chơi với tối đa 7 đối thủ máy. Bạn cũng có thể rủ bạn bè tạo phòng LAN. Đây là dự án của người hâm mộ, không phải bản phát hành chính thức của Microsoft.
